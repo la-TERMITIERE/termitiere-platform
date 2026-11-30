@@ -39,7 +39,7 @@ export default function Departements() {
     const vus = new Set()
     return employes
       .filter((e) => { const k = String(e.nom || '').trim().toLowerCase(); if (!k || vus.has(k)) return false; vus.add(k); return true })
-      .map((e) => ({ nom: e.nom.trim(), detail: e.poste || e.departement || '' }))
+      .map((e) => ({ nom: e.nom.trim(), detail: e.departement || '' }))
       .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
   }, [employes])
   const categoriesPresentes = useMemo(() => {

@@ -21,8 +21,8 @@ const reporte = () => {
 // iOS : Web Push n'existe QUE si l'app est installée sur l'écran d'accueil
 // (iOS 16.4+). Dans un onglet Safari classique, aucune notification n'est
 // possible — on détecte ce cas pour guider l'utilisateur plutôt que de rester muet.
-const estIOS = () => typeof navigator !== 'undefined' &&
-  /ip(hone|ad|od)/i.test(navigator.userAgent) && !window.MSStream
+const estIOS = () => typeof navigator !== 'undefined' && !window.MSStream &&
+  (/ip(hone|ad|od)/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
 const estInstallee = () => typeof window !== 'undefined' &&
   (window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone === true)
 

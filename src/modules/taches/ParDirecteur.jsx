@@ -57,10 +57,10 @@ export default function ParDirecteur() {
 
       {stats.length > 1 && (
         <Bento>
-          <StatCard title="Directeurs actifs" value={formatNumber(stats.length)} icon={Users} accent={COULEUR} />
-          <StatCard title="Tâches confiées" value={formatNumber(total)} icon={Briefcase} accent="#0284c7" />
-          <StatCard title="Terminées" value={formatNumber(finies)} sub={total ? `${Math.round((finies * 100) / total)}%` : ''} icon={Briefcase} accent="#16a34a" />
-          <StatCard title="En retard" value={formatNumber(retard)} sub={`Score moyen ${moyen}/100`} icon={Briefcase} accent={retard ? '#dc2626' : '#16a34a'} />
+          <StatCard iconePlate title="Directeurs actifs" value={formatNumber(stats.length)} icon={Users} accent={COULEUR} />
+          <StatCard iconePlate title="Tâches confiées" value={formatNumber(total)} icon={Briefcase} accent="#0284c7" />
+          <StatCard iconePlate title="Terminées" value={formatNumber(finies)} sub={total ? `${Math.round((finies * 100) / total)}%` : ''} icon={Briefcase} accent="#16a34a" />
+          <StatCard iconePlate title="En retard" value={formatNumber(retard)} sub={`Score moyen ${moyen}/100`} icon={Briefcase} accent={retard ? '#dc2626' : '#16a34a'} />
         </Bento>
       )}
 
@@ -74,7 +74,7 @@ export default function ParDirecteur() {
                   <button type="button" onClick={() => setOuvert(s.d)} className="block w-full space-y-3 text-left">
                     <span className="flex items-center gap-3">
                       <AvatarNom nom={s.d.nom} accent={COULEUR} size={40} />
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold text-gray-800">{s.d.nom}</span><span className="block truncate text-xs text-gray-500">{s.d.role === 'rh' ? 'DA-RH' : 'Directeur'}{s.d.secteur ? ` · ${s.d.secteur}` : ''}{s.d.poste ? ` · ${s.d.poste}` : ''}</span></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold text-gray-800">{s.d.nom}</span><span className="block truncate text-xs text-gray-500">{s.d.role === 'rh' ? 'DA-RH' : 'Directeur'}{s.d.secteur ? ` · ${s.d.secteur}` : ''}</span></span>
                       <span className="shrink-0 text-right"><span className="block text-xl font-black" style={{ color: cl.c }}>{s.score}<span className="text-xs text-gray-400">/100</span></span><Badge tone="neutral">{cl.l}</Badge></span>
                     </span>
                     <span className="block"><Barre valeur={s.score} couleur={cl.c} /></span>

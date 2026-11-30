@@ -17,7 +17,6 @@ import { formatMoney, formatDateShort, todayStr } from '../../utils/formatters'
 import { useDepartements } from './useDepartements'
 import { useChoixDepartement } from './departementsChoix'
 import ChampAutocomplete from '../../shared/forms/ChampAutocomplete'
-import { roleLabel } from '../../core/roles'
 import { postesProposes } from './postesSuggeres'
 import { visuelDepartement } from './departementsVisuel'
 import { COL, TYPES_CONTRAT } from './store/rhStore'
@@ -252,7 +251,7 @@ export default function Employes() {
             {modal.id
               ? <input value={modal.data.nom} onChange={(e) => maj('nom', e.target.value)} className="input-base" placeholder="Nom et prénom" autoFocus />
               : <ChampAutocomplete accent="sky" className="input-base" autoFocus value={modal.data.nom} onChange={(v) => setModal((m) => ({ ...m, data: { ...m.data, nom: v, ...(m.data.userId && v !== m.data.nom ? { userId: '', userLogin: '' } : {}) } }))}
-                  suggestions={personnesPlateforme} getLabel={(u) => u.nom || u.login} getDetail={(u) => roleLabel(u.role)} onSelect={choisirPersonne} maxSuggestions={10}
+                  suggestions={personnesPlateforme} getLabel={(u) => u.nom || u.login} onSelect={choisirPersonne} maxSuggestions={10}
                   placeholder="Nom et prénom" emptyLabel="Aucune personne correspondante : votre saisie sera utilisée." />}
           </Champ>
           <div className="grid gap-3 sm:grid-cols-2">

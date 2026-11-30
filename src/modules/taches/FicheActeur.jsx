@@ -59,7 +59,7 @@ export default function FicheActeur({ acteur, taches, onClose }) {
   return (
     <Modal open onClose={onClose} size="xl" title={acteur.nom} {...glassModalProps(COULEUR)}>
       <div className="space-y-4">
-        {acteur.poste || acteur.secteur ? <p className="-mt-1 text-xs text-gray-500">{[acteur.poste, acteur.secteur].filter(Boolean).join(' · ')}</p> : null}
+        {acteur.secteur ? <p className="-mt-1 text-xs text-gray-500">{acteur.secteur}</p> : null}
         {GROUPES.map(({ id, titre, icone: Icone }) => {
           const k = indicateurs(groupes[id], jour)
           return (

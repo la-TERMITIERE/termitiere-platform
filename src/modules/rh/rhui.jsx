@@ -204,7 +204,7 @@ export function ChoixEmployes({ employes, value = [], onChange }) {
         </p>
       ) : (<>
         <ChampAutocomplete accent="sky" className="input-base" value={q} onChange={setQ} suggestions={restants} maxSuggestions={60}
-          getLabel={(e) => e.nom} getDetail={(e) => e.poste || ''} onSelect={ajouter}
+          getLabel={(e) => e.nom} onSelect={ajouter}
           placeholder={employes.length ? 'Touchez ici et écrivez un nom…' : 'Aucun employé : ajoutez-en dans Équipe, Annuaire.'} emptyLabel="Aucun employé correspondant." />
         {choisis.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Employés choisis">

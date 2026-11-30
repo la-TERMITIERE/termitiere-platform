@@ -56,6 +56,8 @@ export default function AppShell() {
   const enLecture = moduleCourant && moduleEnLecture(user?.droitsModules, moduleCourant.id, role)
   // Rôle posé sur la page : sert à masquer les corbeilles des tableaux pour les agents (index.css).
   useEffect(() => { document.documentElement.dataset.role = role || ''; return () => { delete document.documentElement.dataset.role } }, [role])
+  // Cet appareil a déjà servi à un compte de la plateforme : la page de connexion n'y proposera plus « Demander un accès ».
+  useEffect(() => { if (user) { try { localStorage.setItem('termitiere_compte_sur_appareil', '1') } catch { /* stockage indisponible */ } } }, [user])
 
   if (voletInterdit) return <Navigate to={moduleCourant.path} replace />
 

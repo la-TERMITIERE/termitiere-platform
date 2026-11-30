@@ -130,7 +130,7 @@ export default function DemandeAcces({ onClose }) {
                 </div>
               ))}
               <div className="da-tuile" style={{ animationDelay: '290ms' }}>
-                <Champ id="da-pass" label="Mot de passe" icone={Lock}>
+                <Champ id="da-pass" label="Mot de passe souhaité" icone={Lock}>
                   <input id="da-pass" type={voir ? 'text' : 'password'} className={`${CHAMP} !pr-11`} value={f.pass} onChange={maj('pass')} autoComplete="new-password" placeholder="6 caractères au moins" />
                   <button type="button" onClick={() => setVoir((v) => !v)} aria-label={voir ? 'Masquer les mots de passe' : 'Afficher les mots de passe'} aria-pressed={voir}
                     className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl text-gray-400 hover:bg-white/80 hover:text-gray-700">

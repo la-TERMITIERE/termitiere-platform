@@ -90,14 +90,14 @@ export default function Pilotage() {
         </>} />
 
       <Bento>
-        <StatCard title="Total" value={formatNumber(k.total)} sub="Tâches enregistrées" icon={ListChecks} accent={COULEUR} onClick={() => ouvrir('all')} />
-        <StatCard title="Terminées" value={formatNumber(k.terminees.length)} sub={`${k.taux}% de complétion`} icon={CheckCircle2} accent={k.taux >= 70 ? '#16a34a' : k.taux >= 40 ? '#d97706' : '#dc2626'} onClick={() => ouvrir('done')} />
-        <StatCard title="En cours" value={formatNumber(k.encours.length)} icon={PlayCircle} accent={COULEUR_STATUT['En cours']} onClick={() => ouvrir('en_cours')} />
-        <StatCard title="À faire" value={formatNumber(k.afaire.length)} icon={Clock} accent={COULEUR_STATUT['À faire']} onClick={() => ouvrir('todo')} />
-        <StatCard title="En retard" value={formatNumber(k.retard.length)} sub="Échéance dépassée" icon={AlertTriangle} accent="#dc2626" onClick={() => ouvrir('overdue')} />
-        <StatCard title="Démarrage tardif" value={formatNumber(k.tardif.length)} sub="Pas commencées à temps" icon={Hourglass} accent="#f59e0b" onClick={() => ouvrir('late_start')} />
-        <StatCard title="Délai moyen" value={k.delai ? `${k.delai} j` : '-'} sub={k.delai ? 'Pour terminer' : ''} icon={Timer} accent="#0891b2" />
-        <StatCard title="Retard de clôture" value={`${k.tauxTardif}%`} sub={`${k.clotureTardive} livraison(s) en retard sur ${k.nbClotures}`} icon={CalendarX} accent={k.tauxTardif > 30 ? '#d97706' : '#64748b'} />
+        <StatCard iconePlate title="Total" value={formatNumber(k.total)} sub="Tâches enregistrées" icon={ListChecks} accent={COULEUR} onClick={() => ouvrir('all')} />
+        <StatCard iconePlate title="Terminées" value={formatNumber(k.terminees.length)} sub={`${k.taux}% de complétion`} icon={CheckCircle2} accent={k.taux >= 70 ? '#16a34a' : k.taux >= 40 ? '#d97706' : '#dc2626'} onClick={() => ouvrir('done')} />
+        <StatCard iconePlate title="En cours" value={formatNumber(k.encours.length)} icon={PlayCircle} accent={COULEUR_STATUT['En cours']} onClick={() => ouvrir('en_cours')} />
+        <StatCard iconePlate title="À faire" value={formatNumber(k.afaire.length)} icon={Clock} accent={COULEUR_STATUT['À faire']} onClick={() => ouvrir('todo')} />
+        <StatCard iconePlate title="En retard" value={formatNumber(k.retard.length)} sub="Échéance dépassée" icon={AlertTriangle} accent="#dc2626" onClick={() => ouvrir('overdue')} />
+        <StatCard iconePlate title="Démarrage tardif" value={formatNumber(k.tardif.length)} sub="Pas commencées à temps" icon={Hourglass} accent="#f59e0b" onClick={() => ouvrir('late_start')} />
+        <StatCard iconePlate title="Délai moyen" value={k.delai ? `${k.delai} j` : '-'} sub={k.delai ? 'Pour terminer' : ''} icon={Timer} accent="#0891b2" />
+        <StatCard iconePlate title="Retard de clôture" value={`${k.tauxTardif}%`} sub={`${k.clotureTardive} livraison(s) en retard sur ${k.nbClotures}`} icon={CalendarX} accent={k.tauxTardif > 30 ? '#d97706' : '#64748b'} />
 
         <Tuile titre="Évolution dans le temps" icone={TrendingUp} span="sm:col-span-2 lg:col-span-4"
           action={<button type="button" onClick={() => setDetailOuvert((v) => !v)} className="text-xs font-bold" style={{ color: COULEUR }}>{detailOuvert ? 'Masquer le tableau' : 'Voir le tableau détaillé'}</button>}>

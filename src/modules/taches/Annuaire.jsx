@@ -18,7 +18,7 @@ export default function Annuaire() {
   const actifs = useMemo(() => users.filter((u) => u.actif !== false).sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr', { sensitivity: 'base' })), [users])
   const liste = useMemo(() => {
     const n = normaliser(q)
-    return n ? actifs.filter((u) => normaliser(`${u.nom} ${u.secteur} ${u.poste} ${u.email} ${roleLabel(u.role)}`).includes(n)) : actifs
+    return n ? actifs.filter((u) => normaliser(`${u.nom} ${u.secteur} ${u.email}`).includes(n)) : actifs
   }, [actifs, q])
 
   if (niveauTaches(role) === 'emp') return <EtatVide icone={BookUser} accent={COULEUR} texte="L'annuaire est réservé à l'encadrement" />
@@ -39,7 +39,7 @@ export default function Annuaire() {
               <AvatarNom nom={u.nom} accent={COULEUR} size={44} />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-extrabold text-gray-800"><span className="truncate">{u.nom}</span><Badge tone={roleTone(u.role)}>{roleLabel(u.role)}</Badge></p>
-                <p className="truncate text-xs text-gray-500">{u.secteur || '?'}{u.poste ? ` · ${u.poste}` : ''}</p>
+                <p className="truncate text-xs text-gray-500">{u.secteur || '?'}</p>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
                   {u.email && <a href={`mailto:${u.email}`} className="inline-flex items-center gap-1 font-semibold text-violet-700"><Mail size={12} />{u.email}</a>}
                   {u.telephone && <a href={`tel:${String(u.telephone).replace(/\s+/g, '')}`} className="inline-flex items-center gap-1 font-semibold text-violet-700"><Phone size={12} />{u.telephone}</a>}

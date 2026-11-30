@@ -7,7 +7,7 @@ import Input from '../../shared/forms/Input'
 import Select from '../../shared/forms/Select'
 import PiecesJointes from '../../shared/ui/PiecesJointes'
 import AvatarNom from '../../shared/ui/AvatarNom'
-import { glassModalProps, icone3D } from '../../utils/color'
+import { glassModalProps } from '../../utils/color'
 import { toast } from '../../core/notifications'
 import { useCollection } from '../../hooks/useFirestore'
 import { todayStr } from '../../utils/formatters'
@@ -203,7 +203,7 @@ export default function TacheDetail({ tache: t, onClose, onModifier }) {
           <div className="fg-tuile space-y-2 border-violet-200">
             <p className="flex items-center gap-1.5 text-sm font-bold text-gray-800"><CornerUpLeft size={15} style={{ color: COULEUR }} /> Retourner la tâche à quelqu'un d'autre</p>
             <ChoixPersonne personnes={candidats} value={versUid} onChange={setVersUid} placeholder="Transférer à : tapez un nom"
-              detail={(p) => [p.uid === t.parUid ? 'a confié la tâche' : '', p.secteur || p.poste || ''].filter(Boolean).join(' · ')} />
+              detail={(p) => (p.uid === t.parUid ? 'a confié la tâche' : '')} />
             <textarea className="input-base min-h-[4rem]" value={motifRetour} onChange={(e) => setMotifRetour(e.target.value)} placeholder="Motif du retour (obligatoire) : hors de mes attributions, manque de compétences, déplacement jusqu'au…" />
             <p className="text-xs text-gray-500">{t.parNom} (qui a confié la tâche) sera prévenu(e) avec votre motif, et la personne choisie recevra la tâche. Elle repassera « À faire » à 0 %.</p>
             <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setRetour(false)}>Annuler</Button><Button loading={occupe} onClick={retourner} style={{ backgroundColor: COULEUR }}><CornerUpLeft size={15} /> Confirmer le retour</Button></div>

@@ -12,7 +12,7 @@ import { TrendingUp, TrendingDown, ChevronRight } from 'lucide-react'
 
 export default function StatCard({
   title, value, sub, variation, variationLabel,
-  icon: Icon, accent = '#16a34a', onClick, valueColor, glass = true, chip, chipGood = true, pied
+  icon: Icon, accent = '#16a34a', onClick, valueColor, glass = true, chip, chipGood = true, pied, iconePlate = false
 }) {
   const hasVar = variation !== undefined && variation !== null && variation !== ''
   const up = Number(variation) >= 0
@@ -37,11 +37,13 @@ export default function StatCard({
       )}
       {Icon && (
         <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12"
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-12 sm:w-12 ${iconePlate ? 'kpi-icone' : ''}`}
           // En mode `glass`, l'icône passe d'un pavé pastel plat à un badge dégradé
           // « 3D » (liseré clair en haut, ombre interne sombre en bas, ombre portée
           // teintée) — même recette bombée/glossy que les autres badges du dashboard.
-          style={glass
+          style={iconePlate
+            ? { '--kpi': accent, background: `color-mix(in srgb, ${accent} 18%, white)`, color: accent, border: `1px solid color-mix(in srgb, ${accent} 35%, white)`, boxShadow: `0 0 0 3px color-mix(in srgb, ${accent} 10%, transparent), 0 4px 12px -6px color-mix(in srgb, ${accent} 55%, transparent)` }
+            : glass
             ? {
                 background: `linear-gradient(135deg, ${accent}, ${accent}cc)`,
                 color: '#fff',

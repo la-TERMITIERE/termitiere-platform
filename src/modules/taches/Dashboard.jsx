@@ -106,10 +106,10 @@ export default function Dashboard() {
       )}
 
       <Bento>
-        <StatCard title="À faire" value={formatNumber(k.afaire)} icon={Clock} accent={COULEUR_STATUT['À faire']} onClick={() => navigate('/taches/taches?statut=À faire')} />
-        <StatCard title="En cours" value={formatNumber(k.encours)} icon={PlayCircle} accent={COULEUR_STATUT['En cours']} onClick={() => navigate('/taches/taches?statut=En cours')} />
-        <StatCard title="En retard" value={formatNumber(k.retard)} icon={AlertTriangle} accent={COULEUR_STATUT['En retard']} onClick={() => navigate('/taches/taches?statut=En retard')} />
-        <StatCard title="Terminées" value={formatNumber(k.finies)} icon={CheckCircle2} accent={COULEUR_STATUT['Terminé']} onClick={() => navigate('/taches/taches?statut=Terminé')} />
+        <StatCard iconePlate title="À faire" value={formatNumber(k.afaire)} icon={Clock} accent={COULEUR_STATUT['À faire']} onClick={() => navigate('/taches/taches?statut=À faire')} />
+        <StatCard iconePlate title="En cours" value={formatNumber(k.encours)} icon={PlayCircle} accent={COULEUR_STATUT['En cours']} onClick={() => navigate('/taches/taches?statut=En cours')} />
+        <StatCard iconePlate title="En retard" value={formatNumber(k.retard)} icon={AlertTriangle} accent={COULEUR_STATUT['En retard']} onClick={() => navigate('/taches/taches?statut=En retard')} />
+        <StatCard iconePlate title="Terminées" value={formatNumber(k.finies)} icon={CheckCircle2} accent={COULEUR_STATUT['Terminé']} onClick={() => navigate('/taches/taches?statut=Terminé')} />
 
         <Tuile titre="À traiter maintenant" icone={Flame} span="sm:col-span-2 lg:row-span-2" action={<Link to="/taches/taches" className="inline-flex items-center gap-1 text-xs font-bold" style={{ color: COULEUR }}>Tout voir <ArrowRight size={13} /></Link>}>
           {atraiter.length ? (

@@ -1,6 +1,6 @@
 // E-TACHES : objectifs personnels et de département, avec avancement et commentaires.
 import { useMemo, useState } from 'react'
-import { Target, Plus, Pencil, Trash2, MessageSquare, Send, Calendar } from 'lucide-react'
+import { Target, Plus, Pencil, Trash2, MessageSquare, Send, Calendar, User, Building2, ListChecks, AlignLeft, CalendarDays, CalendarClock, Gauge, Flag } from 'lucide-react'
 import BandeauVolet, { BoutonBande, OngletsBande } from '../../shared/ui/BandeauVolet'
 import Modal from '../../shared/ui/Modal'
 import Button from '../../shared/ui/Button'
@@ -17,7 +17,7 @@ import { todayStr } from '../../utils/formatters'
 import { COL, COULEUR, STATUTS_OBJECTIF, voitToutesLesEquipes, joursAvant, formatJour, niveauTaches, peutSupprimerTache } from './data'
 import { enregistrerObjectif, majObjectif, commenterObjectif, supprimerObjectif } from './actions'
 import { useMoi, usePersonnel } from './hooks'
-import { Tuile, Bento, Barre, Anneau, Pers, ChoixPersonne } from './ui'
+import { Tuile, Bento, Barre, Anneau, Pers, ChoixPersonne, EnteteFiche, ChampTuile, StylesEnvoi, BoutonEnvoi, CarteEnvoi, iconePlate } from './ui'
 import { heureMessage } from './outils'
 import { usePeriode } from './Periode'
 import { bornesPilotage } from './pilotageCalculs'
@@ -50,17 +50,21 @@ export default function Objectifs() {
   const peutAgir = (o) => equipe || o.parUid === moi || o.cibleUid === moi
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
+  const [enregistrement, setEnregistrement] = useState(false)
+  const [enregistre, setEnregistre] = useState(false)
   async function enregistrer() {
     if (!form.titre.trim()) return toast.error('Donnez un titre à l\'objectif')
     if (form.type === 'perso' && !form.cibleUid) return toast.error('Choisissez la personne concernée')
     if (form.type === 'dept' && !form.cibleNom.trim()) return toast.error('Indiquez le département')
     if (form.dateDebut && form.dateFin && form.dateDebut > form.dateFin) return toast.error('La fin ne peut pas précéder le début')
+    setEnregistrement(true)
     try {
       const cible = personnel.find((p) => p.uid === form.cibleUid)
       await enregistrerObjectif({ ...form, cibleNom: form.type === 'perso' ? (cible?.nom || form.cibleNom) : form.cibleNom.trim() }, { uid: moi, nom })
       toast.success('Objectif enregistré ✓')
-      setForm(null)
-    } catch (e) { toast.error("Échec de l'enregistrement : " + (e?.message || e)) }
+      setEnregistre(true)
+      setTimeout(() => { setEnregistre(false); setForm(null) }, 1100)
+    } catch (e) { toast.error("Échec de l'enregistrement : " + (e?.message || e)) } finally { setEnregistrement(false) }
   }
 
   const commenter = async (o) => { const t = texte; setTexte(''); await commenterObjectif(o, t, { uid: moi, nom }).catch((e) => toast.error(e?.message || 'Envoi impossible')) }
@@ -139,35 +143,59 @@ export default function Objectifs() {
       ) : <EtatVide icone={Target} accent={COULEUR} texte="Aucun objectif pour le moment" />}
 
       {form && (
-        <Modal open onClose={() => setForm(null)} size="lg" title={form.id ? 'Modifier l\'objectif' : 'Nouvel objectif'} {...glassModalProps(COULEUR)}
-          footer={<><Button variant="ghost" onClick={() => setForm(null)}>Annuler</Button><Button onClick={enregistrer} style={{ backgroundColor: COULEUR }}>Enregistrer</Button></>}>
+        <Modal open onClose={enregistre ? () => {} : () => setForm(null)} size="lg" title={form.id ? 'Modifier l\'objectif' : 'Nouvel objectif'} {...glassModalProps(COULEUR)}
+          footer={<><Button variant="ghost" onClick={() => setForm(null)} disabled={enregistrement || enregistre}>Annuler</Button>
+            <BoutonEnvoi icone={Target} libelle={form.id ? 'Enregistrer' : "Fixer l'objectif"} libelleFait="Enregistré" enCours={enregistrement} fait={enregistre} onClick={enregistrer} /></>}>
+          <StylesEnvoi />
+          {enregistre && <CarteEnvoi texte="Objectif enregistré" />}
+          <EnteteFiche icone={Target} titre={form.id ? "Modifier l'objectif" : 'Fixer un objectif'}
+            sous={form.type === 'dept' ? 'Un objectif pour tout un département : son avancement se suit ici.' : 'Un objectif pour une personne : elle est prévenue et suit son avancement.'} />
           <div className="params-verre grid gap-3 sm:grid-cols-2" style={{ '--p-accent': COULEUR }}>
             {equipe && (
-              <FormGroup label="Type">
+              <ChampTuile icone={Flag} label="Type d'objectif" className="sm:col-span-2" couleur="#0284c7">
                 <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Type d'objectif">
-                  {[['perso', 'Personnel'], ['dept', 'Département']].map(([v, l]) => (
-                    <button key={v} type="button" role="radio" aria-checked={form.type === v} data-actif={form.type === v} onClick={() => setForm((f) => ({ ...f, type: v, cibleUid: '', cibleNom: '' }))}
-                      className="puce-verre rounded-2xl px-3 py-2.5 text-sm font-extrabold" style={{ '--puce': COULEUR }}>{l}</button>
-                  ))}
+                  {[['perso', 'Personnel', User], ['dept', 'Département', Building2]].map(([v, l, Icone]) => {
+                    const actif = form.type === v
+                    return (
+                      <button key={v} type="button" role="radio" aria-checked={actif} onClick={() => setForm((f) => ({ ...f, type: v, cibleUid: '', cibleNom: '' }))}
+                        className="flex items-center justify-center gap-2 rounded-2xl border px-3 py-2.5 text-sm font-extrabold transition-all hover:-translate-y-0.5 active:scale-95"
+                        style={actif ? { background: COULEUR, borderColor: COULEUR, color: '#fff' } : { background: 'rgba(255,255,255,0.75)', borderColor: 'rgba(255,255,255,0.9)', color: '#374151' }}>
+                        <span className="flex h-6 w-6 items-center justify-center rounded-lg" style={actif ? { background: 'rgba(255,255,255,0.22)' } : iconePlate(COULEUR)}><Icone size={13} aria-hidden="true" /></span>{l}
+                      </button>
+                    )
+                  })}
                 </div>
-              </FormGroup>
+              </ChampTuile>
             )}
+            <ChampTuile icone={ListChecks} label="Titre" requis className="sm:col-span-2">
+              <Input value={form.titre} onChange={(e) => set('titre', e.target.value)} placeholder="Ex : Atteindre 50 nouveaux clients" autoFocus />
+            </ChampTuile>
             {form.type === 'perso' ? (
-              <FormGroup label="Personne" required>
+              <ChampTuile icone={User} label="Personne" requis className="sm:col-span-2" couleur="#0284c7">
                 {equipe ? <ChoixPersonne personnes={personnel} value={form.cibleUid} onChange={(uid) => set('cibleUid', uid)} /> : <Input value={nom} disabled readOnly />}
-              </FormGroup>
+              </ChampTuile>
             ) : (
-              <FormGroup label="Département" required>
+              <ChampTuile icone={Building2} label="Département" requis className="sm:col-span-2" couleur="#0284c7">
                 <ChampAutocomplete accent="violet" className="input-base" value={form.cibleNom} onChange={(v) => set('cibleNom', v)} suggestions={departements} maxSuggestions={50}
                   placeholder="Ex : Logistique" emptyLabel="Nouveau département : il sera utilisé tel quel." />
-              </FormGroup>
+              </ChampTuile>
             )}
-            <FormGroup label="Titre" required className="sm:col-span-2"><Input value={form.titre} onChange={(e) => set('titre', e.target.value)} placeholder="Ex : Atteindre 50 nouveaux clients" autoFocus /></FormGroup>
-            <FormGroup label="Description" className="sm:col-span-2"><textarea className="input-base min-h-[4rem]" value={form.description} onChange={(e) => set('description', e.target.value)} /></FormGroup>
-            <FormGroup label="Début"><Input type="date" value={form.dateDebut} onChange={(e) => set('dateDebut', e.target.value)} /></FormGroup>
-            <FormGroup label="Fin"><Input type="date" value={form.dateFin} onChange={(e) => set('dateFin', e.target.value)} /></FormGroup>
-            <FormGroup label={`Avancement : ${form.progression}%`}><input type="range" min="0" max="100" step="5" value={form.progression} onChange={(e) => set('progression', Number(e.target.value))} className="w-full accent-violet-600" /></FormGroup>
-            <FormGroup label="Statut"><Select value={form.statut} onChange={(e) => set('statut', e.target.value)}>{STATUTS_OBJECTIF.map((s) => <option key={s}>{s}</option>)}</Select></FormGroup>
+            <ChampTuile icone={AlignLeft} label="Description" className="sm:col-span-2" couleur="#64748b">
+              <textarea className="input-base min-h-[4rem]" value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Ce qu'il faut atteindre, comment on le mesure" />
+            </ChampTuile>
+            <ChampTuile icone={CalendarDays} label="Début" couleur="#0d9488"><Input type="date" value={form.dateDebut} onChange={(e) => set('dateDebut', e.target.value)} /></ChampTuile>
+            <ChampTuile icone={CalendarClock} label="Fin" couleur="#dc2626"><Input type="date" value={form.dateFin} onChange={(e) => set('dateFin', e.target.value)} /></ChampTuile>
+            <ChampTuile icone={Gauge} label="Avancement" couleur="#16a34a" aide={`${form.progression} %`}>
+              <input type="range" min="0" max="100" step="5" value={form.progression} onChange={(e) => set('progression', Number(e.target.value))} className="mt-2 w-full accent-violet-600" aria-label="Avancement" />
+            </ChampTuile>
+            <ChampTuile icone={Flag} label="Statut" couleur="#d97706">
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Statut">
+                {STATUTS_OBJECTIF.map((st) => (
+                  <button key={st} type="button" role="radio" aria-checked={form.statut === st} data-actif={form.statut === st} onClick={() => set('statut', st)}
+                    className="puce-verre rounded-full px-3 py-1.5 text-xs font-bold" style={{ '--puce': COULEUR }}>{st}</button>
+                ))}
+              </div>
+            </ChampTuile>
           </div>
         </Modal>
       )}

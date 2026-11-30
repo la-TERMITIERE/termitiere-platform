@@ -1,6 +1,6 @@
 // E-TACHES : rapports partagés. On rédige un rapport (avec un fichier au besoin) et on choisit qui peut le lire ; les destinataires sont prévenus par notification push.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Plus, Paperclip, Download, Trash2, Eye, Loader2 } from 'lucide-react'
+import { FileText, Plus, Paperclip, Download, Trash2, Eye, Loader2, AlignLeft, Users, UploadCloud, X } from 'lucide-react'
 import BandeauVolet, { BoutonBande, OngletsBande } from '../../shared/ui/BandeauVolet'
 import Modal from '../../shared/ui/Modal'
 import Button from '../../shared/ui/Button'
@@ -14,7 +14,7 @@ import { lireFichier, ouvrirPiece, formatTaille } from '../../utils/fichiers'
 import { COL, COULEUR, niveauTaches } from './data'
 import { envoyerRapport, supprimerRapport, marquerRapportLu } from './actions'
 import { useMoi, usePersonnel } from './hooks'
-import { Tuile, Pers, SelecteurPersonnes } from './ui'
+import { Tuile, Pers, SelecteurPersonnes, EnteteFiche, ChampTuile, StylesEnvoi, BoutonEnvoi, CarteEnvoi, iconePlate } from './ui'
 import { heureMessage } from './outils'
 
 const vide = { titre: '', description: '', destinataires: [], piece: null }
@@ -28,6 +28,7 @@ export default function Rapports() {
   const [form, setForm] = useState(null)
   const [lecture, setLecture] = useState(false)
   const [envoi, setEnvoi] = useState(false)
+  const [envoye, setEnvoye] = useState(false)
   const entree = useRef(null)
 
   const visibles = useMemo(() => data.filter((r) => chef || r.parUid === moi || (r.destinataires || []).includes(moi)), [data, chef, moi])
@@ -57,7 +58,7 @@ export default function Rapports() {
     if (!form.piece) return toast.error('Choisissez le fichier du rapport')
     if (!form.destinataires.length) return toast.error('Choisissez au moins un destinataire')
     setEnvoi(true)
-    try { await envoyerRapport(form, { uid: moi, nom }); toast.success('Rapport envoyé, les destinataires sont prévenus ✓'); setForm(null) } catch (e) { toast.error("Échec de l'envoi : " + (e?.message || e)) } finally { setEnvoi(false) }
+    try { await envoyerRapport(form, { uid: moi, nom }); toast.success('Rapport envoyé, les destinataires sont prévenus ✓'); setEnvoye(true); setTimeout(() => { setEnvoye(false); setForm(null) }, 1100) } catch (e) { toast.error("Échec de l'envoi : " + (e?.message || e)) } finally { setEnvoi(false) }
   }
 
   return (
@@ -96,26 +97,38 @@ export default function Rapports() {
       ) : <EtatVide icone={FileText} accent={COULEUR} texte={vue === 'envoyes' ? 'Vous n\'avez envoyé aucun rapport' : 'Aucun rapport'} />}
 
       {form && (
-        <Modal open onClose={() => setForm(null)} size="lg" title="Nouveau rapport" {...glassModalProps(COULEUR)}
-          footer={<><Button variant="ghost" onClick={() => setForm(null)}>Annuler</Button><Button loading={envoi} onClick={envoyer} style={{ backgroundColor: COULEUR }}>Envoyer</Button></>}>
-          <div className="params-verre space-y-3" style={{ '--p-accent': COULEUR }}>
-            <FormGroup label="Titre" required><Input value={form.titre} onChange={(e) => setForm((f) => ({ ...f, titre: e.target.value }))} placeholder="Ex : Rapport d'activité de novembre" autoFocus /></FormGroup>
-            <FormGroup label="Résumé"><textarea className="input-base min-h-[5rem]" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="L'essentiel en quelques lignes" /></FormGroup>
-            <div className="fg-tuile">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">Qui peut voir ce rapport ? *</p>
+        <Modal open onClose={envoye ? () => {} : () => setForm(null)} size="lg" title="Nouveau rapport" {...glassModalProps(COULEUR)}
+          footer={<><Button variant="ghost" onClick={() => setForm(null)} disabled={envoi || envoye}>Annuler</Button><BoutonEnvoi libelle="Envoyer le rapport" libelleFait="Envoyé" enCours={envoi} fait={envoye} onClick={envoyer} /></>}>
+          <StylesEnvoi />
+          {envoye && <CarteEnvoi texte="Rapport envoyé" />}
+          <EnteteFiche icone={FileText} titre="Partager un rapport" sous="Joignez le fichier, choisissez qui peut le lire : chacun est prévenu, et vous saurez quand il l'a lu." />
+          <div className="params-verre grid gap-3 sm:grid-cols-2" style={{ '--p-accent': COULEUR }}>
+            <ChampTuile icone={FileText} label="Titre" requis className="sm:col-span-2">
+              <Input value={form.titre} onChange={(e) => setForm((f) => ({ ...f, titre: e.target.value }))} placeholder="Ex : Rapport d'activité de novembre" autoFocus />
+            </ChampTuile>
+            <ChampTuile icone={AlignLeft} label="Résumé" className="sm:col-span-2" couleur="#0284c7">
+              <textarea className="input-base min-h-[5rem]" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="L'essentiel en quelques lignes" />
+            </ChampTuile>
+            <ChampTuile icone={Users} label="Qui peut le lire ?" requis className="sm:col-span-2" couleur="#0d9488"
+              aide={form.destinataires.length ? `${form.destinataires.length} personne${form.destinataires.length > 1 ? 's' : ''}` : ''}>
               <SelecteurPersonnes personnes={personnel.filter((p) => p.uid !== moi)} value={form.destinataires} onChange={(destinataires) => setForm((f) => ({ ...f, destinataires }))} />
-            </div>
-            <div className="fg-tuile">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-500">Fichier * (tout format, 4 Mo au plus)</p>
+            </ChampTuile>
+            <ChampTuile icone={Paperclip} label="Fichier du rapport" requis className="sm:col-span-2" couleur="#d97706" aide="4 Mo max">
               {form.piece ? (
-                <div className="flex items-center gap-2 text-sm"><Paperclip size={14} className="text-violet-600" /><span className="min-w-0 flex-1 truncate font-semibold">{form.piece.nom}</span><span className="text-xs text-gray-400">{formatTaille(form.piece.taille)}</span><button type="button" onClick={() => setForm((f) => ({ ...f, piece: null }))} className="text-xs font-bold text-red-600">Retirer</button></div>
+                <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/80 px-3 py-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={iconePlate('#d97706')}><FileText size={17} aria-hidden="true" /></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-gray-800">{form.piece.nom}</span><span className="block text-[11px] text-gray-500">{formatTaille(form.piece.taille)}</span></span>
+                  <button type="button" onClick={() => setForm((f) => ({ ...f, piece: null }))} aria-label="Retirer le fichier" className="rounded-full p-1.5 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600"><X size={16} /></button>
+                </div>
               ) : (
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-dashed border-violet-300 bg-violet-50/60 px-4 py-2 text-sm font-bold text-violet-700">
-                  {lecture ? <Loader2 size={15} className="animate-spin" /> : <Paperclip size={15} />} Joindre un fichier
+                <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-violet-300 bg-violet-50/50 px-4 py-5 text-center transition-colors hover:border-violet-400 hover:bg-violet-50">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl" style={iconePlate(COULEUR)}>{lecture ? <Loader2 size={18} className="animate-spin" /> : <UploadCloud size={18} />}</span>
+                  <span className="text-sm font-bold text-violet-700">{lecture ? 'Lecture du fichier…' : 'Choisir le fichier'}</span>
+                  <span className="text-[11px] text-gray-500">PDF, Word, Excel, photo…</span>
                   <input ref={entree} type="file" className="sr-only" onChange={choisirFichier} />
                 </label>
               )}
-            </div>
+            </ChampTuile>
           </div>
         </Modal>
       )}

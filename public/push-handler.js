@@ -64,8 +64,11 @@ self.addEventListener('push', function (event) {
   if (data.module && options.body) options.body = module + ' — ' + options.body
   else if (data.module) options.body = module
 
+  var minimal = { body: options.body, icon: options.icon, badge: options.badge, tag: options.tag, data: options.data }
   event.waitUntil(
-    self.registration.showNotification(title, options).then(function () {
+    self.registration.showNotification(title, options).catch(function () {
+      return self.registration.showNotification(title, minimal)
+    }).then(function () {
       // Met à jour la pastille de l'icône de l'application (PWA installée).
       return self.registration.getNotifications().then(function (list) {
         if (self.navigator && self.navigator.setAppBadge) {

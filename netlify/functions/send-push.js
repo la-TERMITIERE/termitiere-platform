@@ -107,7 +107,9 @@ export async function handler(event) {
   const results = await Promise.all(
     (Array.isArray(subscriptions) ? subscriptions : []).map(async (sub) => {
       try {
-        await webpush.sendNotification(sub, data)
+        // urgency « high » : livrée tout de suite même téléphone en veille (Android Doze, iPhone verrouillé) ; TTL : gardée 24 h par le service
+        // de push si le téléphone est éteint ou hors réseau, puis abandonnée (une alerte de plus d'un jour n'a plus de sens).
+        await webpush.sendNotification(sub, data, { TTL: 86400, urgency: 'high' })
         return { ok: true }
       } catch (e) {
         // 404/410 = abonnement expiré (à nettoyer côté client si souhaité)

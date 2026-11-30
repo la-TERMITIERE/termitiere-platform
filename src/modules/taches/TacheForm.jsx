@@ -14,11 +14,8 @@ import { toast } from '../../core/notifications'
 import { todayStr } from '../../utils/formatters'
 import { COULEUR, peutAssignerAuxAutres, joursAvant } from './data'
 import { creerTache, modifierTache } from './actions'
-import { SelecteurPersonnes, ChoixPriorite, ChoixPersonne } from './ui'
+import { SelecteurPersonnes, ChoixPriorite, ChoixPersonne, ChampTuile as Tuile, EnteteFiche, iconePlate, StylesEnvoi, BoutonEnvoi, CarteEnvoi } from './ui'
 import { usePersonnel, useMoi } from './hooks'
-
-// Pastille d'icône PLATE : fond teinté léger, icône de la couleur, sans ombre ni relief.
-export const iconePlate = (c) => ({ background: `color-mix(in srgb, ${c} 14%, white)`, color: c })
 
 const TYPES_TACHE = [
   { id: 'perso', label: 'Tâche personnelle', icone: UserCheck, couleur: '#0d9488', aide: "Pour vous-même : vous en êtes le seul responsable. Pas de destinataire ni d'équipe à choisir." },
@@ -26,19 +23,6 @@ const TYPES_TACHE = [
   { id: 'equipe', label: "Tâche d'équipe", icone: Users, couleur: '#7c3aed', aide: "Plusieurs personnes y travaillent, sous un chef d'équipe choisi parmi les membres (vous par défaut). Chacun avance à son rythme ; la tâche se termine quand tout le monde a terminé." }
 ]
 const typeDe = (tache, moi) => (!tache ? null : (tache.membres || []).length ? 'equipe' : tache.destUid === moi ? 'perso' : 'confiee')
-
-function Tuile({ icone: Icone, label, requis = false, couleur = COULEUR, aide = '', className = '', children }) {
-  return (
-    <div className={`fg-tuile min-w-0 ${className}`}>
-      <p className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-500">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg" style={iconePlate(couleur)}><Icone size={14} aria-hidden="true" /></span>
-        {label}{requis && <span className="text-red-500" aria-hidden="true">*</span>}
-        {aide && <span className="ml-auto rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal" style={{ color: couleur }}>{aide}</span>}
-      </p>
-      {children}
-    </div>
-  )
-}
 
 const vide = (moi, nom, role) => ({
   titre: '', destUid: peutAssignerAuxAutres(role) ? '' : moi, destNom: peutAssignerAuxAutres(role) ? '' : nom,
@@ -181,49 +165,15 @@ export default function TacheForm({ tache, categories = [], nbExistantes = 0, on
     <Modal open onClose={envoyee ? () => {} : onClose} size="xl" title={modif ? `Modifier ${tache.numero || 'la tâche'}` : 'Nouvelle tâche'} {...glassModalProps(COULEUR)}
       footer={<>
         <Button variant="ghost" onClick={onClose} disabled={enCours || envoyee}>Annuler</Button>
-        <button type="button" onClick={enregistrer} disabled={enCours || envoyee}
-          className="group relative inline-flex items-center gap-2 overflow-hidden rounded-2xl px-5 py-2.5 text-sm font-extrabold text-white shadow-[0_10px_22px_-10px_rgba(124,58,237,0.8)] transition-all enabled:hover:-translate-y-0.5 enabled:active:scale-95 disabled:opacity-70"
-          style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${COULEUR} 75%, white), ${COULEUR} 60%, color-mix(in srgb, ${COULEUR} 70%, #1e0b3a))` }}>
-          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
-          {envoyee ? <Check size={16} aria-hidden="true" className="relative" /> : <Send size={16} aria-hidden="true" className={`relative transition-transform duration-300 group-hover:-rotate-12 group-hover:translate-x-0.5 ${enCours ? 'tf-plie' : ''}`} />}
-          <span className="relative">{envoyee ? (type === 'perso' ? 'Enregistrée' : 'Envoyée') : enCours ? 'Envoi…' : libelleEnvoi}</span>
-        </button>
+        <BoutonEnvoi libelle={libelleEnvoi} libelleFait={type === 'perso' ? 'Enregistrée' : 'Envoyée'} enCours={enCours} fait={envoyee} onClick={enregistrer} />
       </>}>
-      <style>{`
-        @keyframes tf-plie { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-18deg) scale(.9); } }
-        @keyframes tf-vol { 0% { opacity: 0; transform: translate(-40px, 30px) rotate(-10deg) scale(.7); } 25% { opacity: 1; transform: translate(0, 0) rotate(0) scale(1); }
-          100% { opacity: 0; transform: translate(150px, -110px) rotate(12deg) scale(.6); } }
-        @keyframes tf-carte { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
-        .tf-plie { animation: tf-plie .7s ease-in-out infinite; }
-        .tf-vol { animation: tf-vol 1s cubic-bezier(.45,0,.4,1) forwards; }
-        .tf-carte { animation: tf-carte .25s ease-out both; }
-        html.sans-animations .tf-plie, html.sans-animations .tf-vol, html.sans-animations .tf-carte { animation: none; }
-        @media (prefers-reduced-motion: reduce) { .tf-plie, .tf-vol, .tf-carte { animation: none; } }
-      `}</style>
-
+      <StylesEnvoi />
       {/* Animation « tâche envoyée » : l'avion de papier part, une coche confirme. */}
-      {envoyee && (
-        <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center">
-          <div className="tf-carte relative flex flex-col items-center gap-2 rounded-3xl border border-white/80 bg-white/90 px-8 py-6 shadow-[0_24px_50px_-20px_rgba(124,58,237,0.6)] backdrop-blur-xl">
-            <span className="relative flex h-14 w-14 items-center justify-center rounded-2xl" style={iconePlate(COULEUR)}>
-              <Check size={28} aria-hidden="true" />
-              <Send size={22} aria-hidden="true" className="tf-vol absolute" style={{ color: COULEUR }} />
-            </span>
-            <p className="text-sm font-extrabold text-gray-800">{modif ? 'Tâche mise à jour' : type === 'perso' ? 'Tâche enregistrée' : 'Tâche envoyée'}</p>
-          </div>
-        </div>
-      )}
+      {envoyee && <CarteEnvoi texte={modif ? 'Tâche mise à jour' : type === 'perso' ? 'Tâche enregistrée' : 'Tâche envoyée'} />}
 
-      {/* En-tête : verre violet (icône plate) */}
-      <div className="ed-entree relative mb-3 flex items-center gap-3.5 overflow-hidden rounded-3xl border border-white/40 p-4 text-white"
-        style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${COULEUR} 80%, white) 0%, ${COULEUR} 55%, color-mix(in srgb, ${COULEUR} 55%, #1e0b3a) 100%)` }}>
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
-        <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20"><ListChecks size={24} aria-hidden="true" /></span>
-        <div className="relative min-w-0">
-          <p className="text-lg font-extrabold leading-tight">{modif ? `Modifier ${tache.numero || 'la tâche'}` : type === 'perso' ? 'Nouvelle tâche personnelle' : type === 'equipe' ? "Nouvelle tâche d'équipe" : 'Confier une tâche'}</p>
-          <p className="text-sm text-white/85">{type === 'perso' ? "Notez ce qu'il faut faire et pour quand." : type === 'equipe' ? "Titre, description, membres, puis le chef d'équipe." : "Choisissez la personne, la priorité et l'échéance : elle est prévenue tout de suite."}</p>
-        </div>
-      </div>
+      <EnteteFiche icone={ListChecks}
+        titre={modif ? `Modifier ${tache.numero || 'la tâche'}` : type === 'perso' ? 'Nouvelle tâche personnelle' : type === 'equipe' ? "Nouvelle tâche d'équipe" : 'Confier une tâche'}
+        sous={type === 'perso' ? "Notez ce qu'il faut faire et pour quand." : type === 'equipe' ? "Titre, description, membres, puis le chef d'équipe." : "Choisissez la personne, la priorité et l'échéance : elle est prévenue tout de suite."} />
 
       {/* Type de tâche : trois boutons, puis l'explication du type choisi */}
       {typesPossibles.length > 1 && (
