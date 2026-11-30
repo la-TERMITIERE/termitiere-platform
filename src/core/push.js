@@ -122,5 +122,10 @@ export async function pushToUsers(uids, payload) {
     } else if (info && info.skipped) {
       console.warn('[push] ignoré :', info.skipped)
     }
+    // Abonnements expirés (application désinstallée, notifications retirées, téléphone changé) : on les efface, pour ne plus viser un appareil mort
+    // et garder des envois rapides. L'appareil se réabonne tout seul à la prochaine ouverture si l'autorisation est toujours donnée.
+    if (info && Array.isArray(info.expired) && info.expired.length) {
+      await Promise.all(info.expired.map((endpoint) => removeItem('push_subs', keyFor(endpoint), { sansMotif: true }).catch(() => {})))
+    }
   } catch (e) { /* best effort */ }
 }

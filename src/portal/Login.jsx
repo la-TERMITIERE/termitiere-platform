@@ -38,6 +38,8 @@ export default function Login() {
   const [voir, setVoir] = useState(false)
   const [accueil, setAccueil] = useState(0)
   const [demande, setDemande] = useState(false)
+  // Les personnes déjà inscrites n'ont pas à demander un accès : le bouton n'apparaît pas sur un appareil où un compte s'est déjà connecté.
+  const [dejaInscrit] = useState(() => { try { return localStorage.getItem('termitiere_compte_sur_appareil') === '1' } catch { return false } })
   // Clic sur « Demander un accès » : une onde rouge part du point touché, le bouton s'enfonce, puis la fenêtre s'ouvre.
   const [ondes, setOndes] = useState([])
   function cliquerAcces(e) {
@@ -232,10 +234,10 @@ export default function Login() {
               </span>
             </button>
 
-            <button type="button" onClick={cliquerAcces} className="bv-clic relative w-full overflow-hidden rounded-2xl border border-white/80 bg-white/50 py-2.5 text-sm font-extrabold text-gray-700 backdrop-blur-md transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BC3C31]/40">
+            {!dejaInscrit && <button type="button" onClick={cliquerAcces} className="bv-clic relative w-full overflow-hidden rounded-2xl border border-white/80 bg-white/50 py-2.5 text-sm font-extrabold text-gray-700 backdrop-blur-md transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BC3C31]/40">
               {ondes.map((o) => <span key={o.id} aria-hidden="true" className="lg-onde-acces" style={{ left: o.x, top: o.y }} />)}
               <span className="relative">Pas encore de compte ? <span style={{ color: ROUGE }}>Demander un accès</span></span>
-            </button>
+            </button>}
 
             {/* Comptes de démonstration : visibles uniquement en développement local, jamais sur le site déployé (production). */}
             {import.meta.env.DEV && (

@@ -16,7 +16,7 @@ import { notify } from '../../core/notify'
 import { useCollection } from '../../hooks/useFirestore'
 import { COULEUR, niveauTaches } from './data'
 import { useMoi } from './hooks'
-import { Tuile } from './ui'
+import { Tuile , EnteteFiche, ChampTuile, iconePlate } from './ui'
 import { heureMessage } from './outils'
 
 const COL_IDEES = 'taches_idees'
@@ -128,23 +128,43 @@ export default function Innovation() {
       ) : <EtatVide icone={Lightbulb} accent={COULEUR} texte={filtre ? 'Aucune idée dans ce statut' : 'Aucune idée pour le moment : lancez-vous'} />}
 
       {ouverte && (
-        <Modal open onClose={() => setCommentee(null)} size="lg" title={`Commentaires : ${ouverte.titre}`} {...glassModalProps(COULEUR)}>
+        <Modal open onClose={() => setCommentee(null)} size="lg" title="Commentaires" {...glassModalProps(COULEUR)}>
+          <EnteteFiche icone={MessageSquare} titre={ouverte.titre} sous={`Idée de ${ouverte.parNom || 'un collègue'} : ${(ouverte.commentaires || []).length} commentaire${(ouverte.commentaires || []).length > 1 ? 's' : ''}`} />
           <div className="space-y-3">
-            <div className="max-h-72 space-y-2 overflow-y-auto">
-              {(ouverte.commentaires || []).map((c, k) => <p key={k} className="rounded-2xl bg-white/70 px-3 py-2 text-sm"><span className="font-extrabold" style={{ color: COULEUR }}>{c.nom}</span> <span className="text-[10px] text-gray-400">{heureMessage(c.ts)}</span><span className="block whitespace-pre-wrap text-gray-700">{c.texte}</span></p>)}
-              {!(ouverte.commentaires || []).length && <p className="py-4 text-center text-sm text-gray-400">Aucun commentaire.</p>}
+            <div className="fg-tuile max-h-72 space-y-2 overflow-y-auto">
+              {(ouverte.commentaires || []).map((c, k) => (
+                <div key={k} className={`flex gap-2 ${c.uid === moi ? 'flex-row-reverse' : ''}`}>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold" style={iconePlate(COULEUR)}>{(c.nom || '?').trim().charAt(0).toUpperCase()}</span>
+                  <p className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${c.uid === moi ? 'bg-violet-600 text-white' : 'bg-white/80 text-gray-700'}`}>
+                    <span className={`block text-[11px] font-extrabold ${c.uid === moi ? 'text-white/85' : ''}`} style={c.uid === moi ? undefined : { color: COULEUR }}>{c.nom} · <span className="font-semibold opacity-70">{heureMessage(c.ts)}</span></span>
+                    <span className="block whitespace-pre-wrap">{c.texte}</span>
+                  </p>
+                </div>
+              ))}
+              {!(ouverte.commentaires || []).length && <p className="py-4 text-center text-sm text-gray-400">Aucun commentaire : soyez le premier.</p>}
             </div>
-            <div className="flex gap-2"><input value={texte} onChange={(e) => setTexte(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && commenter()} placeholder="Votre commentaire…" aria-label="Commentaire" className="input-base flex-1" /><Button onClick={commenter} disabled={!texte.trim()} style={{ backgroundColor: COULEUR }} aria-label="Envoyer"><Send size={15} /></Button></div>
+            <div className="flex gap-2"><input value={texte} onChange={(e) => setTexte(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && commenter()} placeholder="Votre commentaire…" aria-label="Commentaire" className="input-base flex-1" />
+              <button type="button" onClick={commenter} disabled={!texte.trim()} aria-label="Envoyer le commentaire" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white transition-all enabled:hover:-translate-y-0.5 enabled:active:scale-95 disabled:opacity-50" style={{ background: COULEUR }}><Send size={16} /></button></div>
           </div>
         </Modal>
       )}
 
       {arbitree && (
-        <Modal open onClose={() => setArbitree(null)} size="md" title={`Arbitrer : ${arbitree.titre}`} {...glassModalProps(COULEUR)}
-          footer={<><Button variant="ghost" onClick={() => setArbitree(null)}>Annuler</Button><Button onClick={arbitrer} style={{ backgroundColor: COULEUR }}>Enregistrer</Button></>}>
+        <Modal open onClose={() => setArbitree(null)} size="md" title="Arbitrer l'idée" {...glassModalProps(COULEUR)}
+          footer={<><Button variant="ghost" onClick={() => setArbitree(null)}>Annuler</Button><Button onClick={arbitrer} style={{ backgroundColor: COULEUR }}>Enregistrer la décision</Button></>}>
+          <EnteteFiche icone={Scale} titre={arbitree.titre} sous="Choisissez le sort de l'idée : l'auteur est prévenu avec votre avis." />
           <div className="params-verre space-y-3" style={{ '--p-accent': COULEUR }}>
-            <FormGroup label="Statut"><Select value={statut} onChange={(e) => setStatut(e.target.value)}>{STATUTS.map((s) => <option key={s}>{s}</option>)}</Select></FormGroup>
-            <FormGroup label="Avis (visible par tous, envoyé à l'auteur)"><textarea className="input-base min-h-[5rem]" value={avis} onChange={(e) => setAvis(e.target.value)} /></FormGroup>
+            <ChampTuile icone={Scale} label="Décision" couleur="#d97706">
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Statut de l'idée">
+                {STATUTS.map((st) => (
+                  <button key={st} type="button" role="radio" aria-checked={statut === st} data-actif={statut === st} onClick={() => setStatut(st)}
+                    className="puce-verre rounded-full px-3 py-1.5 text-xs font-bold" style={{ '--puce': COULEUR_STATUT_IDEE[st] || COULEUR }}>{st}</button>
+                ))}
+              </div>
+            </ChampTuile>
+            <ChampTuile icone={MessageSquare} label="Avis" aide="Visible par tous, envoyé à l'auteur" couleur="#0284c7">
+              <textarea className="input-base min-h-[5rem]" value={avis} onChange={(e) => setAvis(e.target.value)} placeholder="Pourquoi cette décision ? Prochaine étape ?" />
+            </ChampTuile>
           </div>
         </Modal>
       )}

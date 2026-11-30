@@ -1,7 +1,7 @@
 // E-TACHES : routine journalière. Chacun coche ses tâches récurrentes du jour (la liste repart vierge chaque matin) et peut les gérer ; l'encadrement suit
 // l'équipe sur une période (taux du jour et de la période, détail jour par jour hors dimanches et jours fériés) et tient la liste des jours fériés.
 import { useMemo, useState } from 'react'
-import { Repeat, Plus, X, CheckCircle2, Users, Settings2, CalendarOff, Pencil, Trash2, ChevronDown, Clock3 } from 'lucide-react'
+import { Repeat, Plus, X, CheckCircle2, Users, Settings2, CalendarOff, Pencil, Trash2, ChevronDown, Clock3, CalendarDays } from 'lucide-react'
 import BandeauVolet, { OngletsBande, BoutonBande } from '../../shared/ui/BandeauVolet'
 import Modal from '../../shared/ui/Modal'
 import Button from '../../shared/ui/Button'
@@ -18,7 +18,7 @@ import { useMoi, usePersonnel } from './hooks'
 import { usePeriode } from './Periode'
 import { bornesPilotage } from './pilotageCalculs'
 import { suiviEquipe, detailPersonne } from './routineCalculs'
-import { Tuile, Bento, Barre, Anneau, Pers } from './ui'
+import { Tuile, Bento, Barre, Anneau, Pers , EnteteFiche } from './ui'
 import StatCard from '../../shared/ui/StatCard'
 
 const NB_JOURS = 14
@@ -130,10 +130,10 @@ export default function Routine() {
       ) : (
         <>
           <Bento>
-            <StatCard title="Collaborateurs suivis" value={formatNumber(suivies.length)} icon={Users} accent={COULEUR} />
-            <StatCard title="Taux moyen aujourd'hui" value={`${moyenne}%`} icon={CheckCircle2} accent={teinte(moyenne)} />
-            <StatCard title="Routine complète" value={formatNumber(complets)} icon={CheckCircle2} accent="#16a34a" />
-            <StatCard title="Rien fait aujourd'hui" value={formatNumber(rienFait)} icon={Repeat} accent={rienFait ? '#dc2626' : '#16a34a'} />
+            <StatCard iconePlate title="Collaborateurs suivis" value={formatNumber(suivies.length)} icon={Users} accent={COULEUR} />
+            <StatCard iconePlate title="Taux moyen aujourd'hui" value={`${moyenne}%`} icon={CheckCircle2} accent={teinte(moyenne)} />
+            <StatCard iconePlate title="Routine complète" value={formatNumber(complets)} icon={CheckCircle2} accent="#16a34a" />
+            <StatCard iconePlate title="Rien fait aujourd'hui" value={formatNumber(rienFait)} icon={Repeat} accent={rienFait ? '#dc2626' : '#16a34a'} />
           </Bento>
           <Tuile titre={`Suivi par collaborateur (${equipeCalcul.lignes.length})`} icone={Users} pad="p-0">
             {equipeCalcul.lignes.length ? (
@@ -183,6 +183,7 @@ function GererRoutine({ personne, routines, onClose }) {
   const enregistrer = async () => { if (!edition.libelle.trim()) return toast.error('Donnez un intitulé'); try { await modifierRoutine({ id: edition.id }, { libelle: edition.libelle.trim(), description: edition.description.trim() }); setEdition(null) } catch (x) { erreur(x) } }
   return (
     <Modal open onClose={onClose} size="lg" title={`Routine de ${personne.nom}`} {...glassModalProps(COULEUR)} footer={<Button onClick={onClose} style={{ backgroundColor: COULEUR }}>Terminé</Button>}>
+      <EnteteFiche icone={Repeat} titre={`Routine de ${personne.nom}`} sous="Les gestes à cocher chaque jour ouvré. Ajoutez, modifiez ou retirez-les ici." />
       <div className="params-verre space-y-3" style={{ '--p-accent': COULEUR }}>
         {routines.length ? (
           <ul className="space-y-1.5">
@@ -224,8 +225,8 @@ function JoursFeries({ feries, onClose }) {
   const ajouter = async (e) => { e.preventDefault(); if (!date) return toast.error('Choisissez la date'); try { await ajouterFerie(date, nomFerie); setDate(''); setNomFerie(''); toast.success('Jour férié ajouté ✓') } catch (x) { toast.error(x?.message || 'Ajout impossible') } }
   return (
     <Modal open onClose={onClose} size="md" title="Jours fériés" {...glassModalProps(COULEUR)} footer={<Button onClick={onClose} style={{ backgroundColor: COULEUR }}>Fermer</Button>}>
+      <EnteteFiche icone={CalendarDays} titre="Jours fériés" sous="Comme les dimanches, ils ne comptent pas dans le suivi de la routine." />
       <div className="params-verre space-y-3" style={{ '--p-accent': COULEUR }}>
-        <p className="text-xs text-gray-500">Ces jours, comme les dimanches, ne comptent pas dans le suivi de la routine.</p>
         <form onSubmit={ajouter} className="fg-tuile grid gap-2 sm:grid-cols-[auto_1fr_auto]">
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
           <Input value={nomFerie} onChange={(e) => setNomFerie(e.target.value)} placeholder="Nom (ex : Fête de l'indépendance)" aria-label="Nom du jour férié" />
@@ -250,6 +251,7 @@ function DetailRoutine({ personne, routines, suivi, feries, from, to, onClose })
   const [ouvert, setOuvert] = useState(null)
   return (
     <Modal open onClose={onClose} size="lg" title={`${personne.nom} : détail de la routine`} {...glassModalProps(COULEUR)}>
+      <EnteteFiche icone={Repeat} titre={personne.nom} sous="Détail de la routine sur la période : jour par jour, ce qui a été coché." />
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-4 rounded-2xl bg-white/60 px-4 py-3">
           <span className="text-3xl font-black" style={{ color: teinte(d.taux) }}>{d.taux == null ? '-' : `${d.taux}%`}</span>

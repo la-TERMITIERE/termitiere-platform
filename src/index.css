@@ -785,3 +785,22 @@ html.dark .onglet-verre:not([data-actif="true"]):hover { background: rgba(255,25
   .icone-3d { transition: none; }
   .icone-3d:hover:not(:disabled), .icone-3d:active:not(:disabled) { transform: none; }
 }
+
+/* ===== Icônes plates des cartes chiffrées (option iconePlate de StatCard) : légère animation, sans relief =====
+   Le halo de la couleur respire doucement et l'icône flotte d'un ou deux pixels ; au survol de la carte, l'icône se penche un peu.
+   Coupé si l'appareil demande moins de mouvement ou si la préférence « sans animations » est activée. */
+@keyframes kpi-halo {
+  0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--kpi) 10%, transparent), 0 4px 12px -6px color-mix(in srgb, var(--kpi) 55%, transparent); }
+  50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--kpi) 5%, transparent), 0 6px 16px -6px color-mix(in srgb, var(--kpi) 60%, transparent); }
+}
+@keyframes kpi-flotte { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+.kpi-icone { animation: kpi-halo 3.4s ease-in-out infinite; transition: transform .25s cubic-bezier(.34, 1.56, .64, 1); }
+.kpi-icone > svg { animation: kpi-flotte 3.4s ease-in-out infinite; }
+.group:hover .kpi-icone { transform: scale(1.08) rotate(-6deg); }
+.grid > :nth-child(2) .kpi-icone, .grid > :nth-child(2) .kpi-icone > svg { animation-delay: -.85s; }
+.grid > :nth-child(3) .kpi-icone, .grid > :nth-child(3) .kpi-icone > svg { animation-delay: -1.7s; }
+.grid > :nth-child(4) .kpi-icone, .grid > :nth-child(4) .kpi-icone > svg { animation-delay: -2.55s; }
+@media (prefers-reduced-motion: reduce) {
+  .kpi-icone, .kpi-icone > svg { animation: none; }
+  .group:hover .kpi-icone { transform: none; }
+}

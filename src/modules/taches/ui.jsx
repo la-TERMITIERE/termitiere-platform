@@ -1,10 +1,9 @@
 // E-TACHES : petits éléments d'interface partagés (pastilles, barres, tuiles « bento » en verre).
 import { useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, X, ArrowDown, Minus, Flame, Send } from 'lucide-react'
 import ChampAutocomplete from '../../shared/forms/ChampAutocomplete'
 import Badge from '../../shared/ui/Badge'
 import AvatarNom from '../../shared/ui/AvatarNom'
-import { icone3D } from '../../utils/color'
 import { COULEUR, COULEUR_STATUT, COULEUR_PRIORITE, TON_STATUT, TON_PRIORITE, statutAffiche } from './data'
 
 export const PastilleStatut = ({ tache, jour }) => {
@@ -47,7 +46,7 @@ export function Tuile({ titre, icone: Icone, accent = COULEUR, action, children,
       {(titre || action) && (
         <header className="relative mb-3 flex items-center justify-between gap-2">
           <h2 className="flex min-w-0 items-center gap-2 text-sm font-extrabold text-gray-800 dark:text-gray-100">
-            {Icone && <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl" style={icone3D(accent)}><Icone size={14} /></span>}
+            {Icone && <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl" style={iconePlate(accent)}><Icone size={14} /></span>}
             <span className="truncate">{titre}</span>
           </h2>
           {action}
@@ -146,7 +145,7 @@ export function GraphiquePeriodes({ fenetres, series }) {
 export function SelecteurPersonnes({ personnes, value = [], onChange, placeholder }) {
   const [q, setQ] = useState('')
   const choisies = value.map((uid) => personnes.find((p) => p.uid === uid)).filter(Boolean)
-  const restantes = personnes.filter((p) => !value.includes(p.uid)).map((p) => ({ ...p, detail: p.secteur || p.poste || '' }))
+  const restantes = personnes.filter((p) => !value.includes(p.uid)).map((p) => ({ ...p, detail: '' }))
   return (
     <div>
       <ChampAutocomplete accent="violet" className="input-base" value={q} onChange={setQ} suggestions={restantes} maxSuggestions={30}
@@ -161,6 +160,135 @@ export function SelecteurPersonnes({ personnes, value = [], onChange, placeholde
         {choisies.length > 1 && <button type="button" onClick={() => onChange([])} className="ml-1 text-xs font-bold text-gray-500 underline-offset-2 hover:text-red-600 hover:underline">Tout retirer</button>}
       </div>
       {choisies.length > 0 && <p className="mt-1.5 text-xs font-semibold text-gray-500">{choisies.length} personne{choisies.length > 1 ? 's' : ''} choisie{choisies.length > 1 ? 's' : ''}</p>}
+    </div>
+  )
+}
+
+// ── Priorité en trois boutons de couleur : vert (basse), orange (moyenne), rouge (haute) ; le bouton choisi est plein et lumineux. ──
+const PRIORITE_STYLE = {
+  Basse: { couleur: '#16a34a', aide: 'Peut attendre', icone: ArrowDown },
+  Moyenne: { couleur: '#d97706', aide: 'À faire bientôt', icone: Minus },
+  Haute: { couleur: '#dc2626', aide: 'Urgent', icone: Flame }
+}
+export function ChoixPriorite({ value, onChange }) {
+  return (
+    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Priorité">
+      {Object.entries(PRIORITE_STYLE).map(([p, s]) => {
+        const actif = value === p
+        const Icone = s.icone
+        return (
+          <button key={p} type="button" role="radio" aria-checked={actif} onClick={() => onChange(p)}
+            className="group relative flex flex-col items-center gap-1 overflow-hidden rounded-2xl border px-2 py-2.5 text-center transition-all duration-200 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2"
+            style={actif
+              ? { background: s.couleur, borderColor: s.couleur, color: '#fff', boxShadow: `0 8px 18px -10px ${s.couleur}`, '--tw-ring-color': s.couleur }
+              : { background: `color-mix(in srgb, ${s.couleur} 7%, white)`, borderColor: `color-mix(in srgb, ${s.couleur} 30%, white)`, color: s.couleur, '--tw-ring-color': s.couleur }}>
+            <span className="relative flex h-7 w-7 items-center justify-center rounded-full" style={actif ? { background: 'rgba(255,255,255,0.22)' } : { background: `color-mix(in srgb, ${s.couleur} 15%, white)` }}>
+              {actif ? <Check size={15} strokeWidth={3} aria-hidden="true" /> : <Icone size={14} aria-hidden="true" />}
+            </span>
+            <span className="relative text-sm font-extrabold leading-none">{p}</span>
+            <span className={`relative text-[10px] font-semibold leading-none ${actif ? 'text-white/85' : 'text-gray-500'}`}>{s.aide}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// ── Choix d'UNE personne : recherche par nom et avatar (jamais le poste) ; la personne choisie s'affiche en carte. ──
+export function ChoixPersonne({ personnes, value, onChange, placeholder, detail = () => '' }) {
+  const [q, setQ] = useState('')
+  const choisie = personnes.find((p) => p.uid === value)
+  if (choisie) {
+    return (
+      <div className="flex items-center gap-2.5 rounded-2xl border border-white/80 bg-white/80 px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)]">
+        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold" style={{ background: `color-mix(in srgb, ${COULEUR} 14%, white)`, color: COULEUR }}>{(choisie.nom || '?').trim().charAt(0).toUpperCase()}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-extrabold text-gray-800">{choisie.nom}</span>
+          {detail(choisie) && <span className="block truncate text-[11px] text-gray-500">{detail(choisie)}</span>}
+        </span>
+        <button type="button" onClick={() => onChange('')} className="rounded-full px-2.5 py-1 text-xs font-bold text-violet-700 transition-colors hover:bg-violet-50">Changer</button>
+      </div>
+    )
+  }
+  return (
+    <ChampAutocomplete accent="violet" className="input-base" value={q} onChange={setQ} suggestions={personnes.map((p) => ({ ...p, detail: detail(p) }))} maxSuggestions={1000}
+      getLabel={(p) => p.nom} getDetail={(p) => p.detail} onSelect={(p) => { onChange(p.uid); setQ('') }}
+      placeholder={placeholder || `Tapez un nom (${personnes.length} personnes)…`} emptyLabel="Aucune personne correspondante." />
+  )
+}
+
+// ── Éléments communs des fenêtres (fiches) d'E-TACHES : en-tête, tuiles de champ à icône PLATE, bouton d'envoi animé ──
+// Pastille d'icône plate : fond teinté léger, icône de la couleur, sans ombre ni relief.
+export const iconePlate = (c) => ({ background: `color-mix(in srgb, ${c} 18%, white)`, color: c, border: `1px solid color-mix(in srgb, ${c} 35%, white)`, boxShadow: `0 0 0 3px color-mix(in srgb, ${c} 10%, transparent), 0 4px 12px -6px color-mix(in srgb, ${c} 55%, transparent)` })
+
+// En-tête de fenêtre : bande violette (ou de la couleur donnée), icône plate, titre et une ligne d'explication.
+export function EnteteFiche({ icone: Icone, titre, sous, couleur = COULEUR }) {
+  return (
+    <div className="ed-entree relative mb-3 flex items-center gap-3.5 overflow-hidden rounded-3xl border border-white/40 p-4 text-white"
+      style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${couleur} 80%, white) 0%, ${couleur} 55%, color-mix(in srgb, ${couleur} 55%, #1e0b3a) 100%)` }}>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+      <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20"><Icone size={24} aria-hidden="true" /></span>
+      <div className="relative min-w-0">
+        <p className="text-lg font-extrabold leading-tight">{titre}</p>
+        {sous && <p className="text-sm text-white/85">{sous}</p>}
+      </div>
+    </div>
+  )
+}
+
+// Tuile d'un champ : étiquette avec pastille d'icône plate, petite aide à droite, champ dessous.
+export function ChampTuile({ icone: Icone, label, requis = false, couleur = COULEUR, aide = '', className = '', children }) {
+  return (
+    <div className={`fg-tuile min-w-0 ${className}`}>
+      <p className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-500">
+        {Icone && <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={iconePlate(couleur)}><Icone size={14} aria-hidden="true" /></span>}
+        {label}{requis && <span className="text-red-500" aria-hidden="true">*</span>}
+        {aide && <span className="ml-auto rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal" style={{ color: couleur }}>{aide}</span>}
+      </p>
+      {children}
+    </div>
+  )
+}
+
+// Animations d'envoi (avion qui se plie pendant l'envoi, puis carte de confirmation avec l'avion qui part). Coupées si l'appareil le demande.
+export const StylesEnvoi = () => (
+  <style>{`
+    @keyframes tf-plie { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-18deg) scale(.9); } }
+    @keyframes tf-vol { 0% { opacity: 0; transform: translate(-40px, 30px) rotate(-10deg) scale(.7); } 25% { opacity: 1; transform: translate(0, 0) rotate(0) scale(1); }
+      100% { opacity: 0; transform: translate(150px, -110px) rotate(12deg) scale(.6); } }
+    @keyframes tf-carte { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+    .tf-plie { animation: tf-plie .7s ease-in-out infinite; }
+    .tf-vol { animation: tf-vol 1s cubic-bezier(.45,0,.4,1) forwards; }
+    .tf-carte { animation: tf-carte .25s ease-out both; }
+    html.sans-animations .tf-plie, html.sans-animations .tf-vol, html.sans-animations .tf-carte { animation: none; }
+    @media (prefers-reduced-motion: reduce) { .tf-plie, .tf-vol, .tf-carte { animation: none; } }
+  `}</style>
+)
+
+// Bouton d'envoi : avion de papier qui se penche au survol, se plie pendant l'envoi, coche une fois fait.
+export function BoutonEnvoi({ libelle, libelleFait = 'Envoyé', enCours = false, fait = false, onClick, icone: Icone = Send, type = 'button', couleur = COULEUR }) {
+  return (
+    <button type={type} onClick={onClick} disabled={enCours || fait}
+      className="group relative inline-flex items-center gap-2 overflow-hidden rounded-2xl px-5 py-2.5 text-sm font-extrabold text-white transition-all enabled:hover:-translate-y-0.5 enabled:active:scale-95 disabled:opacity-80"
+      style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${couleur} 75%, white), ${couleur} 60%, color-mix(in srgb, ${couleur} 70%, #1e0b3a))`, boxShadow: `0 10px 22px -10px ${couleur}` }}>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+      {fait ? <Check size={16} aria-hidden="true" className="relative" /> : <Icone size={16} aria-hidden="true" className={`relative transition-transform duration-300 group-hover:-rotate-12 group-hover:translate-x-0.5 ${enCours ? 'tf-plie' : ''}`} />}
+      <span className="relative">{fait ? libelleFait : enCours ? 'Envoi…' : libelle}</span>
+    </button>
+  )
+}
+
+// Carte de confirmation au centre de l'écran : coche, avion qui part, texte.
+export function CarteEnvoi({ texte, couleur = COULEUR }) {
+  return (
+    <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center">
+      <div className="tf-carte relative flex flex-col items-center gap-2 rounded-3xl border border-white/80 bg-white/90 px-8 py-6 shadow-[0_24px_50px_-20px_rgba(124,58,237,0.6)] backdrop-blur-xl">
+        <span className="relative flex h-14 w-14 items-center justify-center rounded-2xl" style={iconePlate(couleur)}>
+          <Check size={28} aria-hidden="true" />
+          <Send size={22} aria-hidden="true" className="tf-vol absolute" style={{ color: couleur }} />
+        </span>
+        <p className="text-sm font-extrabold text-gray-800">{texte}</p>
+      </div>
     </div>
   )
 }

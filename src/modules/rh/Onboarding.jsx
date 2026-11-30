@@ -36,7 +36,7 @@ export default function Onboarding() {
   const peutSupprimer = usePeutSupprimerRh() // le bouton Supprimer est réservé à l'administration
   const { data: employes } = useCollection(COL.employes)
   // Personnes proposées pour « Responsable » : les employés de l'annuaire RH.
-  const personnes = useMemo(() => employes.filter((e) => (e.statut || 'actif') !== 'sorti').map((e) => ({ nom: e.nom, detail: [e.poste, e.departement].filter(Boolean).join(' · ') })), [employes])
+  const personnes = useMemo(() => employes.filter((e) => (e.statut || 'actif') !== 'sorti').map((e) => ({ nom: e.nom, detail: e.departement || '' })), [employes])
   const { data: etapes } = useCollection(COL.onboarding)
   const aujourdhui = todayStr()
   const [filtreType, setFiltreType] = useState('')

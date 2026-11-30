@@ -25,7 +25,7 @@ const vide = () => ({ categorie: 'info', categorieLabel: '', titre: '', texte: '
 // en pastilles à retirer. Reste fluide avec des centaines d'employés : on n'affiche jamais toute la liste. Un employé sans compte est signalé.
 function ChoixPersonnes({ employes, users, value = [], onChange }) {
   const [q, setQ] = useState('')
-  const personnes = useMemo(() => employes.map((e) => ({ id: e.id, nom: e.nom, compte: !!compteDeEmploye(e, users), detail: [e.poste, e.departement].filter(Boolean).join(' · ') })), [employes, users])
+  const personnes = useMemo(() => employes.map((e) => ({ id: e.id, nom: e.nom, compte: !!compteDeEmploye(e, users), detail: e.departement || '' })), [employes, users])
   const choisies = value.map((id) => personnes.find((p) => p.id === id)).filter(Boolean)
   const restantes = personnes.filter((p) => !value.includes(p.id)).map((p) => ({ ...p, detail: [p.detail, p.compte ? '' : 'sans compte'].filter(Boolean).join(' · ') }))
   const sansCompte = choisies.filter((p) => !p.compte).length

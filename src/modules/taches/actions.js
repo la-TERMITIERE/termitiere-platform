@@ -40,9 +40,23 @@ export async function creerTache(form, auteur, nbExistantes = 0) {
 
 export async function modifierTache(t, patch, auteur) {
   await updateItem(COL.taches, t.id, patch)
-  // Changement de destinataire : prévenir le nouveau.
-  if (patch.destUid && patch.destUid !== t.destUid && patch.destUid !== auteur.uid) {
-    await prevenir([patch.destUid], { title: `Tâche confiée : ${patch.titre || t.titre}`, body: `Confiée par ${auteur.nom}`, link: lienTache(t.id) })
+  const titre = patch.titre || t.titre
+  // Nouvelles personnes (destinataire ou membres ajoutés) : elles reçoivent la tâche comme une nouvelle.
+  const avant = new Set([t.destUid, ...(t.membres || []).map((m) => m.uid)])
+  const apres = [patch.destUid || t.destUid, ...((patch.membres || t.membres || []).map((m) => m.uid))]
+  const nouveaux = apres.filter((u) => u && !avant.has(u) && u !== auteur.uid)
+  await prevenir(nouveaux, { title: `Tâche confiée : ${titre}`, body: `Confiée par ${auteur.nom}${(patch.dateLimite || t.dateLimite) ? ` · à rendre le ${formatJour(patch.dateLimite || t.dateLimite)}` : ''}`, link: lienTache(t.id) })
+  // Les autres participants apprennent ce qui a changé.
+  const changements = [
+    patch.dateLimite && patch.dateLimite !== t.dateLimite ? `échéance le ${formatJour(patch.dateLimite)}` : '',
+    patch.dateDebut !== undefined && patch.dateDebut !== t.dateDebut ? (patch.dateDebut ? `début le ${formatJour(patch.dateDebut)}` : 'date de début retirée') : '',
+    patch.priorite && patch.priorite !== t.priorite ? `priorité ${patch.priorite.toLowerCase()}` : '',
+    patch.titre && patch.titre !== t.titre ? 'titre modifié' : ''
+  ].filter(Boolean)
+  if (changements.length) {
+    const nouveauxSet = new Set(nouveaux)
+    const vers = participants({ ...t, ...patch }, auteur.uid).filter((u) => !nouveauxSet.has(u))
+    await prevenir(vers, { title: `Tâche modifiée : ${titre}`, body: `${auteur.nom} : ${changements.join(', ')}`, link: lienTache(t.id) })
   }
 }
 
@@ -54,14 +68,24 @@ export async function changerStatut(t, statut, auteur, { lienRapport } = {}) {
   if (lienRapport !== undefined) patch.lienRapport = lienRapport
   await updateItem(COL.taches, t.id, patch)
   const titre = statut === 'Terminé' ? `Tâche terminée : ${t.titre}` : statut === 'En cours' ? `Tâche démarrée : ${t.titre}` : `Tâche remise à faire : ${t.titre}`
-  await prevenir(participants(t, auteur.uid).filter((u) => u === t.parUid || statut === 'À faire'), { title: titre, body: `${auteur.nom} a passé la tâche « ${statut} »`, link: lienTache(t.id) })
+  await prevenir(participants(t, auteur.uid).filter((u) => u === t.parUid || statut === 'À faire' || statut === 'Terminé'), { title: titre, body: `${auteur.nom} a passé la tâche « ${statut} »${statut === 'Terminé' && lienRapport ? ' : rapport ou preuve joint, à consulter dans la tâche' : ''}`, link: lienTache(t.id), type: statut === 'Terminé' ? 'success' : 'info' })
 }
 
-export async function changerProgression(t, progression) {
+const dejaAnnonce = new Set()
+export async function changerProgression(t, progression, auteur = null) {
   const p = Math.max(0, Math.min(100, Number(progression) || 0))
   const patch = { progression: p }
   if (p >= 100) { patch.statut = 'Terminé'; patch.dateCloture = todayStr() } else if (p > 0 && t.statut === 'À faire') patch.statut = 'En cours'
   await updateItem(COL.taches, t.id, patch)
+  // Passer à 100 % termine la tâche, passer au-dessus de 0 la démarre : celui qui l'a confiée (et l'équipe pour la fin) est prévenu, comme au changement de statut.
+  // Le curseur envoie plusieurs écritures quand on le fait glisser : une même étape n'est annoncée qu'une fois.
+  const cle = `${t.id}:${patch.statut}`
+  if (patch.statut && patch.statut !== t.statut && auteur && !dejaAnnonce.has(cle)) {
+    dejaAnnonce.add(cle); setTimeout(() => dejaAnnonce.delete(cle), 10000)
+    const fin = patch.statut === 'Terminé'
+    const vers = participants(t, auteur.uid).filter((u) => fin || u === t.parUid)
+    await prevenir(vers, { title: fin ? `Tâche terminée : ${t.titre}` : `Tâche démarrée : ${t.titre}`, body: `${auteur.nom} a passé la tâche « ${patch.statut} »`, link: lienTache(t.id), type: fin ? 'success' : 'info' })
+  }
 }
 
 // Équipe : chaque membre avance à son rythme ; la tâche se termine quand tous ont terminé.
@@ -74,9 +98,10 @@ export async function changerSousStatut(t, uid, sousStatut, auteur, lienRapport)
   else { if (t.statut === 'Terminé') { patch.statut = 'En cours'; patch.dateCloture = '' } else if (t.statut === 'À faire' && progression > 0) patch.statut = 'En cours' }
   await updateItem(COL.taches, t.id, patch)
   const nom = membres.find((m) => m.uid === uid)?.nom || ''
-  await prevenir([t.parUid].filter((u) => u !== auteur.uid), {
+  const versEquipe = tousFinis ? participants(t, auteur.uid) : [t.parUid, t.destUid].filter((u) => u && u !== auteur.uid)
+  await prevenir(versEquipe, {
     title: tousFinis ? `Tâche terminée : ${t.titre}` : `Avancement d'équipe : ${t.titre}`,
-    body: `${nom} : ${sousStatut}${tousFinis ? '. Toute l\'équipe a terminé.' : ''}`, link: lienTache(t.id)
+    body: `${nom} : ${sousStatut}${tousFinis ? '. Toute l\'équipe a terminé.' : ''}`, link: lienTache(t.id), type: tousFinis ? 'success' : 'info'
   })
 }
 
@@ -109,8 +134,9 @@ export async function retournerTache(t, vers, motif, auteur) {
 
 export const archiverTache = (t, archivee = true) => updateItem(COL.taches, t.id, { archivee, archiveeLe: archivee ? todayStr() : '' })
 
-export async function supprimerTache(t) {
+export async function supprimerTache(t, auteur = null) {
   await removeItem(COL.taches, t.id)
+  if (auteur) await prevenir(participants(t, auteur.uid), { title: `Tâche supprimée : ${t.titre}`, body: `${auteur.nom} a supprimé cette tâche.`, link: '/taches/taches' })
   try {
     const msgs = await getAll(COL.messages)
     await Promise.all(msgs.filter((m) => m.tacheId === t.id).map((m) => removeItem(COL.messages, m.id, { sansMotif: true })))
@@ -175,6 +201,13 @@ export async function envoyerRapport(form, auteur) {
   return id
 }
 export const supprimerRapport = (r) => removeItem(COL.rapports, r.id)
+
+// Accusé de lecture : la première fois qu'un destinataire voit le rapport, c'est noté (luPar) et l'expéditeur est prévenu.
+export async function marquerRapportLu(r, lecteur) {
+  if (!lecteur?.uid || r.parUid === lecteur.uid || r.luPar?.[lecteur.uid]) return
+  await updateItem(COL.rapports, r.id, { [`luPar/${lecteur.uid}`]: Date.now() })
+  await prevenir([r.parUid], { title: `Rapport lu : ${r.titre}`, body: `${lecteur.nom} a pris connaissance de votre rapport.`, link: '/taches/rapports', type: 'success' })
+}
 
 // ── Appréciation (donnée par celui qui a confié la tâche, ou par la direction générale) ───────────────────────
 export async function apprecierTache(t, texte, auteur) {

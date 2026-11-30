@@ -87,14 +87,14 @@ export default function ParNiveau() {
       {onglet === 'all' ? (
         <>
           <Bento>
-            <StatCard title="Tâches reçues" value={tousTot.recues} sub="confiées pendant la période" icon={Layers} accent="#0284c7" pied={<Delta cur={tousTot.recues} prev={tousPrev.recues} />} />
-            <StatCard title="Livrées" value={tousTot.livrees} sub="clôturées pendant la période" icon={Layers} accent="#16a34a" pied={<Delta cur={tousTot.livrees} prev={tousPrev.livrees} />} />
-            <StatCard title="Taux de complétion" value={cellTaux(tousTot.taux, tousTot.recues)} sub="sur la charge de la période" icon={Layers} accent={COULEUR} pied={<DeltaTaux cur={tousTot.taux} prev={tousPrev.taux} baseCur={tousTot.recues} basePrev={tousPrev.recues} />} />
-            <StatCard title="Ponctualité" value={cellTaux(tousTot.ponctualite, tousTot.livrees)} sub="livraisons dans les délais" icon={Layers} accent="#0891b2" pied={<DeltaTaux cur={tousTot.ponctualite} prev={tousPrev.ponctualite} baseCur={tousTot.livrees} basePrev={tousPrev.livrees} />} />
-            <StatCard title="Échéances manquées" value={tousTot.manquees} sub="dates limites non tenues" icon={Layers} accent={tousTot.manquees ? '#dc2626' : '#16a34a'} pied={<Delta cur={tousTot.manquees} prev={tousPrev.manquees} inverse />} />
-            <StatCard title="Délai moyen" value={tousTot.delai ? `${tousTot.delai} j` : '-'} sub="de l'attribution à la clôture" icon={Layers} accent="#64748b" pied={tousTot.delai || tousPrev.delai ? <Delta cur={tousTot.delai} prev={tousPrev.delai} unite=" j" inverse /> : null} />
-            <StatCard title="Innovation" value={tousTot.innovation} sub={`${tousTot.idees} idée(s) déposée(s)`} icon={Layers} accent="#d97706" pied={<Delta cur={tousTot.innovation} prev={tousPrev.innovation} />} />
-            <StatCard title="Réflexion" value={tousTot.reflexion} sub={`${tousTot.traces} contribution(s) écrite(s)`} icon={Layers} accent="#7c3aed" pied={<Delta cur={tousTot.reflexion} prev={tousPrev.reflexion} />} />
+            <StatCard iconePlate title="Tâches reçues" value={tousTot.recues} sub="confiées pendant la période" icon={Layers} accent="#0284c7" pied={<Delta cur={tousTot.recues} prev={tousPrev.recues} />} />
+            <StatCard iconePlate title="Livrées" value={tousTot.livrees} sub="clôturées pendant la période" icon={Layers} accent="#16a34a" pied={<Delta cur={tousTot.livrees} prev={tousPrev.livrees} />} />
+            <StatCard iconePlate title="Taux de complétion" value={cellTaux(tousTot.taux, tousTot.recues)} sub="sur la charge de la période" icon={Layers} accent={COULEUR} pied={<DeltaTaux cur={tousTot.taux} prev={tousPrev.taux} baseCur={tousTot.recues} basePrev={tousPrev.recues} />} />
+            <StatCard iconePlate title="Ponctualité" value={cellTaux(tousTot.ponctualite, tousTot.livrees)} sub="livraisons dans les délais" icon={Layers} accent="#0891b2" pied={<DeltaTaux cur={tousTot.ponctualite} prev={tousPrev.ponctualite} baseCur={tousTot.livrees} basePrev={tousPrev.livrees} />} />
+            <StatCard iconePlate title="Échéances manquées" value={tousTot.manquees} sub="dates limites non tenues" icon={Layers} accent={tousTot.manquees ? '#dc2626' : '#16a34a'} pied={<Delta cur={tousTot.manquees} prev={tousPrev.manquees} inverse />} />
+            <StatCard iconePlate title="Délai moyen" value={tousTot.delai ? `${tousTot.delai} j` : '-'} sub="de l'attribution à la clôture" icon={Layers} accent="#64748b" pied={tousTot.delai || tousPrev.delai ? <Delta cur={tousTot.delai} prev={tousPrev.delai} unite=" j" inverse /> : null} />
+            <StatCard iconePlate title="Innovation" value={tousTot.innovation} sub={`${tousTot.idees} idée(s) déposée(s)`} icon={Layers} accent="#d97706" pied={<Delta cur={tousTot.innovation} prev={tousPrev.innovation} />} />
+            <StatCard iconePlate title="Réflexion" value={tousTot.reflexion} sub={`${tousTot.traces} contribution(s) écrite(s)`} icon={Layers} accent="#7c3aed" pied={<Delta cur={tousTot.reflexion} prev={tousPrev.reflexion} />} />
           </Bento>
 
           <Tuile titre="Comparaison des niveaux" icone={Layers} pad="p-0">
@@ -154,14 +154,14 @@ function Detail({ n, membres, wins, cur, prev, calcul, statsGroupe, peutCorriger
         <p className="text-sm text-white/85">{L.desc} · {membres.length} personne{membres.length > 1 ? 's' : ''} · {cur.longLabel}</p>
       </div>
       <Bento>
-        <StatCard title="Reçues" value={c.recues} icon={Layers} accent={L.color} pied={<Delta cur={c.recues} prev={p.recues} />} />
-        <StatCard title="Livrées" value={c.livrees} icon={Layers} accent="#16a34a" pied={<Delta cur={c.livrees} prev={p.livrees} />} />
-        <StatCard title="Taux" value={cellTaux(c.taux, c.recues)} sub="de la charge terminée" icon={Layers} accent={L.color} pied={<DeltaTaux cur={c.taux} prev={p.taux} baseCur={c.recues} basePrev={p.recues} />} />
-        <StatCard title="Ponctualité" value={cellTaux(c.ponctualite, c.livrees)} sub="livrées dans les délais" icon={Layers} accent="#0891b2" pied={<DeltaTaux cur={c.ponctualite} prev={p.ponctualite} baseCur={c.livrees} basePrev={p.livrees} />} />
-        <StatCard title="Manquées" value={c.manquees} icon={Layers} accent={c.manquees ? '#dc2626' : '#16a34a'} pied={<Delta cur={c.manquees} prev={p.manquees} inverse />} />
-        <StatCard title="Pilotage" value={c.pilotees} sub="tâches confiées à d'autres" icon={Layers} accent="#64748b" pied={<Delta cur={c.pilotees} prev={p.pilotees} />} />
-        <StatCard title="Innovation" value={c.innovation} sub={`${c.idees} idée(s)`} icon={Layers} accent="#d97706" pied={<Delta cur={c.innovation} prev={p.innovation} />} />
-        <StatCard title="Réflexion" value={c.reflexion} sub={`${c.traces} contribution(s)`} icon={Layers} accent="#7c3aed" pied={<Delta cur={c.reflexion} prev={p.reflexion} />} />
+        <StatCard iconePlate title="Reçues" value={c.recues} icon={Layers} accent={L.color} pied={<Delta cur={c.recues} prev={p.recues} />} />
+        <StatCard iconePlate title="Livrées" value={c.livrees} icon={Layers} accent="#16a34a" pied={<Delta cur={c.livrees} prev={p.livrees} />} />
+        <StatCard iconePlate title="Taux" value={cellTaux(c.taux, c.recues)} sub="de la charge terminée" icon={Layers} accent={L.color} pied={<DeltaTaux cur={c.taux} prev={p.taux} baseCur={c.recues} basePrev={p.recues} />} />
+        <StatCard iconePlate title="Ponctualité" value={cellTaux(c.ponctualite, c.livrees)} sub="livrées dans les délais" icon={Layers} accent="#0891b2" pied={<DeltaTaux cur={c.ponctualite} prev={p.ponctualite} baseCur={c.livrees} basePrev={p.livrees} />} />
+        <StatCard iconePlate title="Manquées" value={c.manquees} icon={Layers} accent={c.manquees ? '#dc2626' : '#16a34a'} pied={<Delta cur={c.manquees} prev={p.manquees} inverse />} />
+        <StatCard iconePlate title="Pilotage" value={c.pilotees} sub="tâches confiées à d'autres" icon={Layers} accent="#64748b" pied={<Delta cur={c.pilotees} prev={p.pilotees} />} />
+        <StatCard iconePlate title="Innovation" value={c.innovation} sub={`${c.idees} idée(s)`} icon={Layers} accent="#d97706" pied={<Delta cur={c.innovation} prev={p.innovation} />} />
+        <StatCard iconePlate title="Réflexion" value={c.reflexion} sub={`${c.traces} contribution(s)`} icon={Layers} accent="#7c3aed" pied={<Delta cur={c.reflexion} prev={p.reflexion} />} />
       </Bento>
       <Tuile titre={`Évolution du niveau ${L.n}`} icone={Layers}>
         <GraphiquePeriodes fenetres={wins} series={[{ label: 'Reçues', couleur: '#1a73e8', valeurs: hist.map((s) => s.recues) }, { label: 'Livrées', couleur: L.color, valeurs: hist.map((s) => s.livrees) }, { label: 'Manquées', couleur: '#c5221f', valeurs: hist.map((s) => s.manquees) }]} />
@@ -173,7 +173,7 @@ function Detail({ n, membres, wins, cur, prev, calcul, statsGroupe, peutCorriger
             <tbody className="divide-y divide-black/5">
               {acteurs.map(({ m, s, pv }) => (
                 <tr key={m.uid}>
-                  <td className="px-4 py-2.5"><button type="button" onClick={() => onOuvrir(m)} className="text-left"><span className="block font-bold text-violet-700 underline-offset-2 hover:underline">{m.nom}</span><span className="block text-xs text-gray-500">{[m.poste, m.secteur].filter(Boolean).join(' · ') || '-'}</span></button></td>
+                  <td className="px-4 py-2.5"><button type="button" onClick={() => onOuvrir(m)} className="text-left"><span className="block font-bold text-violet-700 underline-offset-2 hover:underline">{m.nom}</span><span className="block text-xs text-gray-500">{m.secteur || '-'}</span></button></td>
                   <td className="px-3 py-2.5">{s.recues} <Delta cur={s.recues} prev={pv.recues} /></td>
                   <td className="px-3 py-2.5"><strong>{s.livrees}</strong> <Delta cur={s.livrees} prev={pv.livrees} /></td>
                   <td className="px-3 py-2.5"><Spark valeurs={wins.map((w) => calcul(m.uid, w).livrees)} couleur={L.color} /></td>
