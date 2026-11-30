@@ -16,7 +16,7 @@ import {
   peutModifierLaTache, peutChangerLeStatut, peutRenvoyerLaTache, peutRetournerLaTache, peutSupprimerTache, niveauTaches
 } from './data'
 import { changerStatut, changerProgression, changerSousStatut, renvoyerTache, retournerTache, archiverTache, supprimerTache, ajouterPiece, retirerPiece, envoyerMessage, supprimerMessage, apprecierTache, commenterSaTache } from './actions'
-import { PastilleStatut, PastillePriorite, Barre, PileAvatars } from './ui'
+import { PastilleStatut, PastillePriorite, Barre, PileAvatars, ChoixPersonne } from './ui'
 import { useMoi, usePersonnel } from './hooks'
 import { heureMessage } from './outils'
 
@@ -81,7 +81,7 @@ export default function TacheDetail({ tache: t, onClose, onModifier }) {
     agir(async () => { await renvoyerTache(t, motif.trim(), moi_); setRenvoi(false); setMotif('') }, 'Tâche renvoyée, le destinataire est prévenu ✓')
   }
   const envoyer = async () => { const x = texte; setTexte(''); await agir(() => envoyerMessage(t, x, moi_)) }
-  const supprimer = () => { if (!confirm(`Supprimer définitivement « ${t.titre} » ?`)) return; agir(async () => { await supprimerTache(t); onClose() }, 'Tâche supprimée') }
+  const supprimer = () => { if (!confirm(`Supprimer définitivement « ${t.titre} » ?`)) return; agir(async () => { await supprimerTache(t, { uid: moi, nom }); onClose() }, 'Tâche supprimée') }
 
   return (
     <Modal open onClose={onClose} size="xl" title={`${t.numero || 'Tâche'} · ${t.titre}`} {...glassModalProps(COULEUR)}
@@ -131,7 +131,7 @@ export default function TacheDetail({ tache: t, onClose, onModifier }) {
             <Barre valeur={t.progression} hauteur="h-2.5" />
             {peutStatut && t.statut !== 'Terminé' && (
               <input type="range" min="0" max="100" step="5" value={t.progression || 0} aria-label="Avancement"
-                onChange={(e) => changerProgression(t, e.target.value)} className="mt-2 w-full accent-violet-600" />
+                onChange={(e) => changerProgression(t, e.target.value, { uid: moi, nom })} className="mt-2 w-full accent-violet-600" />
             )}
           </div>
         )}
@@ -202,10 +202,8 @@ export default function TacheDetail({ tache: t, onClose, onModifier }) {
         {retour && (
           <div className="fg-tuile space-y-2 border-violet-200">
             <p className="flex items-center gap-1.5 text-sm font-bold text-gray-800"><CornerUpLeft size={15} style={{ color: COULEUR }} /> Retourner la tâche à quelqu'un d'autre</p>
-            <Select value={versUid} onChange={(e) => setVersUid(e.target.value)} aria-label="Transférer à">
-              <option value="">Choisir une personne</option>
-              {candidats.map((p) => <option key={p.uid} value={p.uid}>{p.nom}{p.uid === t.parUid ? ' (a confié la tâche)' : ''}{p.secteur ? ` · ${p.secteur}` : ''}</option>)}
-            </Select>
+            <ChoixPersonne personnes={candidats} value={versUid} onChange={setVersUid} placeholder="Transférer à : tapez un nom"
+              detail={(p) => [p.uid === t.parUid ? 'a confié la tâche' : '', p.secteur || p.poste || ''].filter(Boolean).join(' · ')} />
             <textarea className="input-base min-h-[4rem]" value={motifRetour} onChange={(e) => setMotifRetour(e.target.value)} placeholder="Motif du retour (obligatoire) : hors de mes attributions, manque de compétences, déplacement jusqu'au…" />
             <p className="text-xs text-gray-500">{t.parNom} (qui a confié la tâche) sera prévenu(e) avec votre motif, et la personne choisie recevra la tâche. Elle repassera « À faire » à 0 %.</p>
             <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setRetour(false)}>Annuler</Button><Button loading={occupe} onClick={retourner} style={{ backgroundColor: COULEUR }}><CornerUpLeft size={15} /> Confirmer le retour</Button></div>

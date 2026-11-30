@@ -1,6 +1,6 @@
 // E-TACHES : petits éléments d'interface partagés (pastilles, barres, tuiles « bento » en verre).
 import { useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, X, ArrowDown, Minus, Flame } from 'lucide-react'
 import ChampAutocomplete from '../../shared/forms/ChampAutocomplete'
 import Badge from '../../shared/ui/Badge'
 import AvatarNom from '../../shared/ui/AvatarNom'
@@ -162,5 +162,58 @@ export function SelecteurPersonnes({ personnes, value = [], onChange, placeholde
       </div>
       {choisies.length > 0 && <p className="mt-1.5 text-xs font-semibold text-gray-500">{choisies.length} personne{choisies.length > 1 ? 's' : ''} choisie{choisies.length > 1 ? 's' : ''}</p>}
     </div>
+  )
+}
+
+// ── Priorité en trois boutons de couleur : vert (basse), orange (moyenne), rouge (haute) ; le bouton choisi est plein et lumineux. ──
+const PRIORITE_STYLE = {
+  Basse: { couleur: '#16a34a', aide: 'Peut attendre', icone: ArrowDown },
+  Moyenne: { couleur: '#d97706', aide: 'À faire bientôt', icone: Minus },
+  Haute: { couleur: '#dc2626', aide: 'Urgent', icone: Flame }
+}
+export function ChoixPriorite({ value, onChange }) {
+  return (
+    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Priorité">
+      {Object.entries(PRIORITE_STYLE).map(([p, s]) => {
+        const actif = value === p
+        const Icone = s.icone
+        return (
+          <button key={p} type="button" role="radio" aria-checked={actif} onClick={() => onChange(p)}
+            className="group relative flex flex-col items-center gap-1 overflow-hidden rounded-2xl border px-2 py-2.5 text-center transition-all duration-200 hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2"
+            style={actif
+              ? { background: s.couleur, borderColor: s.couleur, color: '#fff', boxShadow: `0 8px 18px -10px ${s.couleur}`, '--tw-ring-color': s.couleur }
+              : { background: `color-mix(in srgb, ${s.couleur} 7%, white)`, borderColor: `color-mix(in srgb, ${s.couleur} 30%, white)`, color: s.couleur, '--tw-ring-color': s.couleur }}>
+            <span className="relative flex h-7 w-7 items-center justify-center rounded-full" style={actif ? { background: 'rgba(255,255,255,0.22)' } : { background: `color-mix(in srgb, ${s.couleur} 15%, white)` }}>
+              {actif ? <Check size={15} strokeWidth={3} aria-hidden="true" /> : <Icone size={14} aria-hidden="true" />}
+            </span>
+            <span className="relative text-sm font-extrabold leading-none">{p}</span>
+            <span className={`relative text-[10px] font-semibold leading-none ${actif ? 'text-white/85' : 'text-gray-500'}`}>{s.aide}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// ── Choix d'UNE personne : recherche par nom, avatar et poste ; la personne choisie s'affiche en carte. ──
+export function ChoixPersonne({ personnes, value, onChange, placeholder, detail = (p) => p.poste || p.secteur || '' }) {
+  const [q, setQ] = useState('')
+  const choisie = personnes.find((p) => p.uid === value)
+  if (choisie) {
+    return (
+      <div className="flex items-center gap-2.5 rounded-2xl border border-white/80 bg-white/80 px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)]">
+        <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold" style={{ background: `color-mix(in srgb, ${COULEUR} 14%, white)`, color: COULEUR }}>{(choisie.nom || '?').trim().charAt(0).toUpperCase()}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-extrabold text-gray-800">{choisie.nom}</span>
+          {detail(choisie) && <span className="block truncate text-[11px] text-gray-500">{detail(choisie)}</span>}
+        </span>
+        <button type="button" onClick={() => onChange('')} className="rounded-full px-2.5 py-1 text-xs font-bold text-violet-700 transition-colors hover:bg-violet-50">Changer</button>
+      </div>
+    )
+  }
+  return (
+    <ChampAutocomplete accent="violet" className="input-base" value={q} onChange={setQ} suggestions={personnes.map((p) => ({ ...p, detail: detail(p) }))} maxSuggestions={1000}
+      getLabel={(p) => p.nom} getDetail={(p) => p.detail} onSelect={(p) => { onChange(p.uid); setQ('') }}
+      placeholder={placeholder || `Tapez un nom (${personnes.length} personnes)…`} emptyLabel="Aucune personne correspondante." />
   )
 }

@@ -6,6 +6,7 @@ import Modal from '../../shared/ui/Modal'
 import Button from '../../shared/ui/Button'
 import FormGroup from '../../shared/forms/FormGroup'
 import Input from '../../shared/forms/Input'
+import ChampAutocomplete from '../../shared/forms/ChampAutocomplete'
 import Select from '../../shared/forms/Select'
 import EtatVide from '../../shared/ui/EtatVide'
 import Badge from '../../shared/ui/Badge'
@@ -16,7 +17,7 @@ import { todayStr } from '../../utils/formatters'
 import { COL, COULEUR, STATUTS_OBJECTIF, voitToutesLesEquipes, joursAvant, formatJour, niveauTaches, peutSupprimerTache } from './data'
 import { enregistrerObjectif, majObjectif, commenterObjectif, supprimerObjectif } from './actions'
 import { useMoi, usePersonnel } from './hooks'
-import { Tuile, Bento, Barre, Anneau, Pers } from './ui'
+import { Tuile, Bento, Barre, Anneau, Pers, ChoixPersonne } from './ui'
 import { heureMessage } from './outils'
 import { usePeriode } from './Periode'
 import { bornesPilotage } from './pilotageCalculs'
@@ -142,16 +143,23 @@ export default function Objectifs() {
           footer={<><Button variant="ghost" onClick={() => setForm(null)}>Annuler</Button><Button onClick={enregistrer} style={{ backgroundColor: COULEUR }}>Enregistrer</Button></>}>
           <div className="params-verre grid gap-3 sm:grid-cols-2" style={{ '--p-accent': COULEUR }}>
             {equipe && (
-              <FormGroup label="Type"><Select value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value, cibleUid: '', cibleNom: '' }))}><option value="perso">Personnel</option><option value="dept">Département</option></Select></FormGroup>
+              <FormGroup label="Type">
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Type d'objectif">
+                  {[['perso', 'Personnel'], ['dept', 'Département']].map(([v, l]) => (
+                    <button key={v} type="button" role="radio" aria-checked={form.type === v} data-actif={form.type === v} onClick={() => setForm((f) => ({ ...f, type: v, cibleUid: '', cibleNom: '' }))}
+                      className="puce-verre rounded-2xl px-3 py-2.5 text-sm font-extrabold" style={{ '--puce': COULEUR }}>{l}</button>
+                  ))}
+                </div>
+              </FormGroup>
             )}
             {form.type === 'perso' ? (
               <FormGroup label="Personne" required>
-                {equipe ? <Select value={form.cibleUid} onChange={(e) => set('cibleUid', e.target.value)}><option value="">Choisir</option>{personnel.map((p) => <option key={p.uid} value={p.uid}>{p.nom}</option>)}</Select> : <Input value={nom} disabled readOnly />}
+                {equipe ? <ChoixPersonne personnes={personnel} value={form.cibleUid} onChange={(uid) => set('cibleUid', uid)} /> : <Input value={nom} disabled readOnly />}
               </FormGroup>
             ) : (
               <FormGroup label="Département" required>
-                <Input list="taches-depts" value={form.cibleNom} onChange={(e) => set('cibleNom', e.target.value)} placeholder="Ex : Logistique" />
-                <datalist id="taches-depts">{departements.map((d) => <option key={d} value={d} />)}</datalist>
+                <ChampAutocomplete accent="violet" className="input-base" value={form.cibleNom} onChange={(v) => set('cibleNom', v)} suggestions={departements} maxSuggestions={50}
+                  placeholder="Ex : Logistique" emptyLabel="Nouveau département : il sera utilisé tel quel." />
               </FormGroup>
             )}
             <FormGroup label="Titre" required className="sm:col-span-2"><Input value={form.titre} onChange={(e) => set('titre', e.target.value)} placeholder="Ex : Atteindre 50 nouveaux clients" autoFocus /></FormGroup>

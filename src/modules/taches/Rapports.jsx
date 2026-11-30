@@ -1,5 +1,5 @@
 // E-TACHES : rapports partagés. On rédige un rapport (avec un fichier au besoin) et on choisit qui peut le lire ; les destinataires sont prévenus par notification push.
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Plus, Paperclip, Download, Trash2, Eye, Loader2 } from 'lucide-react'
 import BandeauVolet, { BoutonBande, OngletsBande } from '../../shared/ui/BandeauVolet'
 import Modal from '../../shared/ui/Modal'
@@ -12,7 +12,7 @@ import { toast } from '../../core/notifications'
 import { useCollection } from '../../hooks/useFirestore'
 import { lireFichier, ouvrirPiece, formatTaille } from '../../utils/fichiers'
 import { COL, COULEUR, niveauTaches } from './data'
-import { envoyerRapport, supprimerRapport } from './actions'
+import { envoyerRapport, supprimerRapport, marquerRapportLu } from './actions'
 import { useMoi, usePersonnel } from './hooks'
 import { Tuile, Pers, SelecteurPersonnes } from './ui'
 import { heureMessage } from './outils'
@@ -36,6 +36,14 @@ export default function Rapports() {
     .sort((a, b) => (b.ts || 0) - (a.ts || 0)), [visibles, vue, chef, moi])
 
   const options = [{ id: 'recus', label: 'Reçus' }, { id: 'envoyes', label: 'Envoyés' }, ...(chef ? [{ id: 'tous', label: 'Tous' }] : [])]
+  const dejaMarques = useRef(new Set())
+  useEffect(() => {
+    if (!moi) return
+    liste.filter((r) => (r.destinataires || []).includes(moi) && r.parUid !== moi && !r.luPar?.[moi] && !dejaMarques.current.has(r.id)).forEach((r) => {
+      dejaMarques.current.add(r.id)
+      marquerRapportLu(r, { uid: moi, nom }).catch(() => dejaMarques.current.delete(r.id))
+    })
+  }, [liste, moi, nom])
   const bascule = (uid) => setForm((f) => ({ ...f, destinataires: f.destinataires.includes(uid) ? f.destinataires.filter((x) => x !== uid) : [...f.destinataires, uid] }))
 
   async function choisirFichier(e) {
@@ -67,7 +75,10 @@ export default function Rapports() {
                 <div className="space-y-2.5">
                   <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500"><Pers nom={r.parNom} taille={20} /><span>{heureMessage(r.ts)}</span></p>
                   {r.description && <p className="whitespace-pre-wrap text-sm text-gray-600">{r.description}</p>}
-                  <p className="text-xs text-gray-500"><span className="font-bold text-gray-600">Pour :</span> {(r.destinataires || []).map((u) => parUid[u]?.nom || 'Ancien compte').join(', ') || 'Personne'}</p>
+                  <p className="text-xs text-gray-500"><span className="font-bold text-gray-600">Pour :</span> {(r.destinataires || []).length ? (r.destinataires || []).map((u, i) => (
+                    <span key={u}>{i > 0 && ', '}<span className={r.luPar?.[u] ? 'font-semibold text-emerald-700' : ''} title={r.luPar?.[u] ? `Lu le ${new Date(r.luPar[u]).toLocaleDateString('fr-FR')}` : 'Pas encore lu'}>{r.luPar?.[u] ? '✓ ' : ''}{parUid[u]?.nom || 'Ancien compte'}</span></span>
+                  )) : 'Personne'}</p>
+                  {r.parUid === moi && (r.destinataires || []).length > 0 && <p className="text-[11px] font-semibold text-gray-400">Lu par {(r.destinataires || []).filter((u) => r.luPar?.[u]).length} sur {(r.destinataires || []).length}</p>}
                   <div className="flex flex-wrap items-center gap-2">
                     {r.piece && (
                       <button type="button" onClick={() => ouvrirPiece(r.piece)} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/80 bg-white/70 px-3 py-1.5 text-xs font-bold text-violet-700">
