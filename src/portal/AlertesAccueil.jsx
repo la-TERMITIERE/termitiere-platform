@@ -44,7 +44,8 @@ const cle = (uid, titre) => `bandeau_ferme:${uid || 'anonyme'}:${titre}`
 const lire = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch { return null } }
 const ecrire = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* stockage indisponible : le masquage ne survit pas au rechargement */ } }
 
-export default function AlertesAccueil({ items, titre = 'À traiter' }) {
+// `liens` : petit bouton d'une catégorie qui renvoie vers son volet, par exemple { acces: { label, onClick } }.
+export default function AlertesAccueil({ items, titre = 'À traiter', liens = {} }) {
   const uid = useAuth((s) => s.user?.uid)
   const [ouvert, setOuvert] = useState(false)
   const [ferme, setFerme] = useState(() => lire(cle(uid, titre)))
@@ -82,17 +83,17 @@ export default function AlertesAccueil({ items, titre = 'À traiter' }) {
       {!masque && (
         <section aria-label={titre} className="ed-entree mb-5">
           <div role="button" tabIndex={0} onClick={() => setOuvert(true)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOuvert(true) } }}
-            className="group relative flex cursor-pointer flex-wrap items-center gap-3 overflow-hidden rounded-[1.75rem] border border-white/70 p-3 pr-2 shadow-[0_18px_36px_-22px_rgba(120,30,20,0.55),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl backdrop-saturate-150 transition-all hover:-translate-y-0.5 hover:shadow-[0_22px_40px_-20px_rgba(120,30,20,0.6),inset_0_1px_0_rgba(255,255,255,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BC3C31]/40 dark:border-white/10 sm:flex-nowrap sm:p-3.5"
-            style={{ background: 'linear-gradient(110deg, rgba(188,60,49,0.16) 0%, rgba(255,255,255,0.66) 42%, rgba(255,255,255,0.5) 100%)' }}>
+            className="group relative flex cursor-pointer flex-wrap items-center gap-3 overflow-hidden rounded-[1.75rem] border border-white/70 p-3 pr-2 shadow-[0_18px_36px_-22px_rgba(7,89,133,0.55),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl backdrop-saturate-150 transition-all hover:-translate-y-0.5 hover:shadow-[0_22px_40px_-20px_rgba(7,89,133,0.6),inset_0_1px_0_rgba(255,255,255,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7]/40 dark:border-white/10 sm:flex-nowrap sm:p-3.5"
+            style={{ background: 'linear-gradient(110deg, rgba(2,132,199,0.16) 0%, rgba(255,255,255,0.66) 42%, rgba(255,255,255,0.5) 100%)' }}>
             <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/55 to-transparent dark:from-white/10" />
             <span aria-hidden="true" className="pointer-events-none absolute -left-12 top-0 h-full w-10 -skew-x-12 bg-white/50 opacity-0 blur-sm transition-all duration-700 group-hover:left-[105%] group-hover:opacity-100" />
-            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={icone3D('#BC3C31')}>
+            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={icone3D('#0284c7')}>
               <BellRing size={20} aria-hidden="true" />
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full border-2 border-white bg-red-500 px-1 text-[10px] font-black tabular-nums text-white">{items.length}</span>
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full border-2 border-white bg-sky-600 px-1 text-[10px] font-black tabular-nums text-white">{items.length}</span>
             </span>
             <div className="relative min-w-0 flex-1 basis-56">
               <p className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                <span className="relative flex h-2 w-2" aria-hidden="true"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-70 motion-reduce:hidden" /><span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" /></span>
+                <span className="relative flex h-2 w-2" aria-hidden="true"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-70 motion-reduce:hidden" /><span className="relative inline-flex h-2 w-2 rounded-full bg-sky-600" /></span>
                 {titre}
               </p>
               <div className="mt-1 flex flex-wrap gap-1.5">
@@ -104,10 +105,16 @@ export default function AlertesAccueil({ items, titre = 'À traiter' }) {
                 ))}
               </div>
             </div>
-            <span className="relative inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-2 text-xs font-extrabold text-white shadow-[0_8px_16px_-8px_rgba(188,60,49,0.8),inset_0_1px_0_rgba(255,255,255,0.45)]"
-              style={{ background: 'linear-gradient(145deg, #d4574b, #BC3C31)' }}>
+            <span className="relative inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-2 text-xs font-extrabold text-white shadow-[0_8px_16px_-8px_rgba(2,132,199,0.8),inset_0_1px_0_rgba(255,255,255,0.45)]"
+              style={{ background: 'linear-gradient(145deg, #38a3dc, #0284c7)' }}>
               <Search size={13} aria-hidden="true" />Voir les demandes<ChevronRight size={13} aria-hidden="true" />
             </span>
+            {groupes.filter((g) => liens[g.cat]).map((g) => (
+              <button key={g.cat} type="button" onClick={(e) => { e.stopPropagation(); liens[g.cat].onClick() }} title={liens[g.cat].title || liens[g.cat].label}
+                className="relative inline-flex shrink-0 items-center gap-1 rounded-full border border-white/80 bg-white/80 px-3 py-2 text-xs font-extrabold text-gray-700 shadow-[0_6px_12px_-8px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.95)] transition-all hover:bg-white hover:text-gray-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7]/40">
+                {liens[g.cat].label}<ChevronRight size={13} aria-hidden="true" />
+              </button>
+            ))}
             <button type="button" onClick={fermer} aria-label={`Masquer le bandeau : il revient ${prochainRappel(maintenant)}, ou dès qu'une nouvelle demande arrive`}
               title={`Masquer : revient ${prochainRappel(maintenant)}, ou dès qu'une nouvelle demande arrive`}
               className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-white/80 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400">
@@ -117,13 +124,19 @@ export default function AlertesAccueil({ items, titre = 'À traiter' }) {
         </section>
       )}
 
-      <Modal open={ouvert} onClose={() => setOuvert(false)} size="lg" title={`${titre} (${items.length})`} {...glassModalProps('#BC3C31')}>
+      <Modal open={ouvert} onClose={() => setOuvert(false)} size="lg" title={`${titre} (${items.length})`} {...glassModalProps('#0284c7')}>
         <div className="grid gap-3">
           {groupes.map((g, gi) => (
             <section key={g.cat} className="ed-entree overflow-hidden rounded-3xl border border-white/80 bg-white/55 shadow-[0_12px_26px_-18px_rgba(26,26,26,0.45),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-xl" style={{ animationDelay: `${gi * 60}ms` }}>
               <h3 className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-extrabold text-gray-800" style={{ background: `linear-gradient(110deg, ${g.couleur}24, transparent 70%)` }}>
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={icone3D(g.couleur)}>{g.icone ? <g.icone size={15} aria-hidden="true" /> : null}</span>
-                <span className="first-letter:uppercase">{libelleCategorie(g.cat, g.items.length)}</span>
+                <span className="min-w-0 flex-1 first-letter:uppercase">{libelleCategorie(g.cat, g.items.length)}</span>
+                {liens[g.cat] && (
+                  <button type="button" onClick={() => agir(liens[g.cat].onClick)} title={liens[g.cat].title || liens[g.cat].label}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/80 bg-white/80 px-2.5 py-1 text-[11px] font-bold text-gray-600 shadow-[0_6px_12px_-8px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.95)] transition-all hover:bg-white hover:text-gray-900 active:scale-95">
+                    {liens[g.cat].label}<ChevronRight size={12} aria-hidden="true" />
+                  </button>
+                )}
               </h3>
               <ul className="divide-y divide-white/70">
                 {g.items.map((it) => (
