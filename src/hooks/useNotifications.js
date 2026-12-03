@@ -13,6 +13,7 @@ import { useAuth } from './useAuth'
 import { updateItem, setItem } from '../core/db'
 import { useAlertesStore, setBadgeApp } from '../core/alertes'
 import { peutVoirNotifSiteGym } from '../core/gymSites'
+import { sansTiretLong } from '../core/notify'
 
 const MOUNT_TS = Date.now()
 
@@ -118,7 +119,8 @@ export function useNotifications() {
           (!n.module || hasModule(n.module)) &&
           !eteinte(n)
         )
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        .map((n) => ({ ...n, title: sansTiretLong(n.title), body: sansTiretLong(n.body) })),
     [data, user, role, hasModule, eteinte]
   )
 

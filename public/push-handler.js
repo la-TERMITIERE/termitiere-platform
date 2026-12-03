@@ -38,7 +38,9 @@ self.addEventListener('push', function (event) {
     data = { title: 'LA TERMITIÈRE', body: event.data ? event.data.text() : '' }
   }
   var module = NOM_MODULE[data.module] || 'LA TERMITIÈRE'
-  var titreBrut = data.title || 'LA TERMITIÈRE'
+  var sansTiret = function (t) { return String(t || '').replace(/\s*[\u2013\u2014]\s*/g, ' - ') }
+  data.body = sansTiret(data.body)
+  var titreBrut = sansTiret(data.title) || 'LA TERMITIÈRE'
   // N'ajoute l'emoji générique du type que si le titre n'en porte pas déjà un —
   // évite le doublon visuel (« ⚠️ 💰 Demande… ») présent sur la quasi-totalité
   // des notifications, qui incluent déjà leur propre emoji.
@@ -61,7 +63,7 @@ self.addEventListener('push', function (event) {
     vibrate: data.urgent ? [90, 60, 90, 60, 140] : [70, 45, 70]
   }
   // Sur les plateformes qui l'affichent, préfixe le corps du module concerné.
-  if (data.module && options.body) options.body = module + ' — ' + options.body
+  if (data.module && options.body) options.body = module + ' - ' + options.body
   else if (data.module) options.body = module
 
   var minimal = { body: options.body, icon: options.icon, badge: options.badge, tag: options.tag, data: options.data }
