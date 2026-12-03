@@ -18,6 +18,9 @@ import { peutVoirNotifSiteGym } from './gymSites'
 // TYPES_URGENTS de src/hooks/useNotifications.js.
 const TYPES_URGENTS = ['demande', 'refus', 'warning', 'alerte']
 
+// Dans les notifications, le tiret long est toujours remplacé par un tiret simple.
+export const sansTiretLong = (t) => String(t ?? '').replace(/\s*[\u2013\u2014]\s*/g, ' - ')
+
 // notify({ type, title, body, module, forRoles, forUsers, excludeUid, link })
 //  - forRoles : rôles destinataires, ex. ['admin','controleur']
 //  - forUsers : logins/uids destinataires précis, ex. ['agent']
@@ -35,6 +38,8 @@ export async function notify({
            // à ceux qui ont accès à cette salle (cf. peutVoirNotifSiteGym).
 }) {
   if (!title) return { id: null, destinataires: 0 }
+  title = sansTiretLong(title)
+  body = sansTiretLong(body)
   // L'Assistant(e) GE a les droits de la secrétaire : elle reçoit les mêmes notifications.
   const forRoles = rolesDemandes.includes('secretaire') ? [...new Set([...rolesDemandes, 'assistant_ge', 'assistant_comptable'])] : rolesDemandes
   const site = extra.site || null
