@@ -321,19 +321,19 @@ export const agentEnPlus = (roleReel) => ROLES_AGENT_EN_PLUS.includes(roleReel)
 // Tableau de bord global (Bilan global) : quatre niveaux.
 //  - 'finance' : PAU, GE, DF et Info voient tout : l'argent, les secteurs et les exports Excel et PDF ;
 //  - 'admin'   : le reste de l'administration voit l'activité et les alertes, jamais l'argent ;
-//  - 'export'  : l'Assistant(e) GE voit comme 'admin' (aucun montant) et garde les boutons d'export, dont les fichiers ne contiennent aucun montant ;
+//  - 'export'  : l'Assistant(e) GE voit comme 'admin' (aucun montant à l'écran) et exporte des rapports complets, avec tous les montants et détails ;
 //  - 'jour'    : un autre compte à qui Info a donné l'accès (`accesBilanGlobal`) ne voit que le récap du jour des secteurs, sans aucun montant ;
 //  - null      : pas d'accès (le cas par défaut des employés).
 export const ROLES_BILAN_FINANCE = ['pau', 'ge', 'df', 'info']
-export const ROLES_BILAN_EXPORT_SANS_MONTANT = ['assistant_ge']
+export const ROLES_BILAN_EXPORT = ['assistant_ge']
 export function niveauBilanGlobal(roleReel, user) {
   if (ROLES_BILAN_FINANCE.includes(roleReel)) return 'finance'
-  if (ROLES_BILAN_EXPORT_SANS_MONTANT.includes(roleReel)) return 'export'
+  if (ROLES_BILAN_EXPORT.includes(roleReel)) return 'export'
   if (FULL_ACCESS_ROLES.includes(roleReel)) return 'admin'
   return user?.accesBilanGlobal === true ? 'jour' : null
 }
 // Accès par défaut (sans réglage individuel) : administration et Assistant(e) GE.
-export const bilanParDefaut = (roleReel) => ROLES_BILAN_FINANCE.includes(roleReel) || ROLES_BILAN_EXPORT_SANS_MONTANT.includes(roleReel) || FULL_ACCESS_ROLES.includes(roleReel)
+export const bilanParDefaut = (roleReel) => ROLES_BILAN_FINANCE.includes(roleReel) || ROLES_BILAN_EXPORT.includes(roleReel) || FULL_ACCESS_ROLES.includes(roleReel)
 
 export const roleLabel = (r) =>
   ROLES.find((x) => x.value === r)?.label || LEGACY_LABEL[r] || r || '—'

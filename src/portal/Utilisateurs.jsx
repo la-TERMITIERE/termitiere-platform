@@ -109,8 +109,8 @@ export default function Utilisateurs() {
     }
   }
 
-  // Liste par ordre alphabétique du nom (sans tenir compte des accents ni des majuscules).
-  const usersTries = useMemo(() => users.filter((u) => profilVisible(roleMoi, u)).sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr', { sensitivity: 'base' })), [users])
+  // Liste par ordre alphabétique du nom (sans tenir compte des accents, des majuscules ni d'une espace saisie en tête).
+  const usersTries = useMemo(() => users.filter((u) => profilVisible(roleMoi, u)).sort((a, b) => (a.nom || '').trim().localeCompare((b.nom || '').trim(), 'fr', { sensitivity: 'base' })), [users])
   const visibles = usersTries
   const nbActifs = visibles.filter((u) => u.actif !== false).length
   const nbInactifs = visibles.length - nbActifs
@@ -227,7 +227,10 @@ Cette personne ne pourra plus se connecter.`)) return
               // Rôle « voit tout » : « Tous » tant qu'aucun module ne lui est retiré ; sinon, la liste de ceux qui lui restent.
               const retires = r.modulesRetires || []
               if (isViewAllRole(r.role) && !retires.length) return <Badge tone="primary">Tous</Badge>
-              const ids = isViewAllRole(r.role) ? MODULES.map((m) => m.id).filter((id) => !retires.includes(id)) : (r.modules || [])
+              // E-TACHES est ouvert à tous les comptes sauf retrait : on le montre, et en premier pour qu'il ne se cache pas derrière « +N ».
+              const ids = (isViewAllRole(r.role) ? MODULES.map((m) => m.id) : [...new Set([...(r.modules || []), 'taches'])])
+                .filter((id) => !(retires.includes(id) && (isViewAllRole(r.role) || id === 'taches')))
+                .sort((a, b) => (b === 'taches') - (a === 'taches'))
               if (!ids.length) return <span className="text-xs text-gray-400 dark:text-gray-500">Aucun</span>
               const lecture = (id) => !ACTIONS_DROIT.some((a) => droitEffectif(r, id, a))
               return (

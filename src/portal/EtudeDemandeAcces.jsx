@@ -9,7 +9,7 @@ import { glassModalProps, icone3D } from '../utils/color'
 import { toast } from '../core/notifications'
 import { deciderDemandeAcces } from '../core/acces'
 
-const ROUGE = '#BC3C31'
+const ROUGE = '#0284c7' // bleu du module Ressources humaines
 const quand = (t) => (t ? new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
 
 function Tuile({ icone: Icone, label, valeur, couleur = ROUGE, large = false }) {
@@ -25,8 +25,8 @@ function Tuile({ icone: Icone, label, valeur, couleur = ROUGE, large = false }) 
   )
 }
 
-export default function EtudeDemandeAcces({ demande: d, onClose, onDecide }) {
-  const [refus, setRefus] = useState(false)
+export default function EtudeDemandeAcces({ demande: d, onClose, onDecide, modeInitial = '' }) {
+  const [refus, setRefus] = useState(modeInitial === 'refus')
   const [motif, setMotif] = useState('')
   const [occupe, setOccupe] = useState('')
   if (!d) return null
@@ -42,11 +42,12 @@ export default function EtudeDemandeAcces({ demande: d, onClose, onDecide }) {
     onClose()
   }
 
+  const traitee = !!d.statut && d.statut !== 'en_attente'
   const prenom = d.prenom || ''
   const nom = d.nomFamille || (prenom ? '' : d.nom)
   return (
     <Modal open onClose={occupe ? () => {} : onClose} size="lg" title="Étudier la demande d'accès" {...glassModalProps(ROUGE)}
-      footer={refus ? (<>
+      footer={traitee ? (<Button variant="ghost" onClick={onClose}>Fermer</Button>) : refus ? (<>
         <Button variant="ghost" onClick={() => setRefus(false)} disabled={!!occupe}>Retour</Button>
         <Button onClick={() => decider('refuser')} disabled={!!occupe || motif.trim().length < 3} style={{ backgroundColor: '#dc2626' }}>
           {occupe === 'refuser' ? <Loader2 size={16} className="animate-spin" /> : <X size={16} />} Confirmer le refus
@@ -59,13 +60,13 @@ export default function EtudeDemandeAcces({ demande: d, onClose, onDecide }) {
         </Button>
       </>)}>
       <div className="space-y-3">
-        <div className="relative flex items-center gap-3.5 overflow-hidden rounded-3xl border border-white/40 p-4 text-white shadow-[0_16px_30px_-14px_rgba(188,60,49,0.65),inset_0_1px_0_rgba(255,255,255,0.45)]"
-          style={{ background: `linear-gradient(135deg, #d4574b 0%, ${ROUGE} 55%, #6b1a10 100%)` }}>
+        <div className="relative flex items-center gap-3.5 overflow-hidden rounded-3xl border border-white/40 p-4 text-white shadow-[0_16px_30px_-14px_rgba(2,132,199,0.65),inset_0_1px_0_rgba(255,255,255,0.45)]"
+          style={{ background: `linear-gradient(135deg, #38a3dc 0%, ${ROUGE} 55%, #075985 100%)` }}>
           <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
           <span className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/60 bg-white/25 text-2xl font-black backdrop-blur-md">{(prenom || d.nom || '?').trim().charAt(0).toUpperCase()}</span>
           <div className="relative min-w-0">
             <p className="truncate text-lg font-extrabold leading-tight">{d.nom}</p>
-            <p className="text-sm text-white/85">Demande un compte : rôle Agent, accès à E-TACHES</p>
+            <p className="text-sm text-white/85">{traitee ? (d.statut === 'approuvee' ? 'Demande validée' : 'Demande refusée') : 'Demande un compte : rôle Agent, accès à E-TACHES'}</p>
           </div>
         </div>
 
@@ -77,9 +78,10 @@ export default function EtudeDemandeAcces({ demande: d, onClose, onDecide }) {
           <Tuile icone={Briefcase} label="Poste" valeur={d.poste} couleur="#d97706" />
           <Tuile icone={CalendarClock} label="Demandée le" valeur={quand(d.creeLe)} couleur="#64748b" />
           <Tuile icone={StickyNote} label="Note" valeur={d.note} couleur="#0d9488" large />
+          {traitee && <Tuile icone={Check} label={d.statut === 'approuvee' ? 'Validée' : 'Refusée'} valeur={[d.decidePar ? `par ${d.decidePar}` : '', quand(d.decideLe), d.motif ? `: ${d.motif}` : ''].filter(Boolean).join(' ')} couleur={d.statut === 'approuvee' ? '#16a34a' : '#dc2626'} large />}
         </div>
 
-        {refus ? (
+        {traitee ? null : refus ? (
           <div className="rounded-2xl border border-red-200 bg-red-50/80 p-3 backdrop-blur-md">
             <label htmlFor="ea-motif" className="mb-1.5 block text-[11px] font-extrabold uppercase tracking-wide text-red-700">Justification du refus <span aria-hidden="true">*</span></label>
             <textarea id="ea-motif" rows={3} autoFocus value={motif} onChange={(e) => setMotif(e.target.value)} maxLength={300}
@@ -87,7 +89,7 @@ export default function EtudeDemandeAcces({ demande: d, onClose, onDecide }) {
             <p className="mt-1 text-[11px] text-red-600">Obligatoire. La RH en est informée.</p>
           </div>
         ) : (
-          <p className="flex items-start gap-1.5 px-1 text-[11px] text-gray-500"><KeyRound size={12} className="mt-0.5 shrink-0 text-[#BC3C31]" aria-hidden="true" />En validant, le compte est créé avec le mot de passe choisi par la personne : elle pourra se connecter tout de suite et un message de bienvenue l'attend.</p>
+          <p className="flex items-start gap-1.5 px-1 text-[11px] text-gray-500"><KeyRound size={12} className="mt-0.5 shrink-0 text-sky-600" aria-hidden="true" />En validant, le compte est créé avec le mot de passe choisi par la personne : elle pourra se connecter tout de suite et un message de bienvenue l'attend.</p>
         )}
       </div>
     </Modal>

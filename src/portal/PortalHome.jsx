@@ -260,9 +260,9 @@ export default function PortalHome() {
 
       {/* À traiter : UN SEUL bandeau qui résume tout (salaires, accès, missions, avances, primes, décaissements, échéances, annonces…) ;
           un clic ouvre la liste, chaque demande a son bouton « Étudier ». */}
-      <AlertesAccueil items={[
+      <AlertesAccueil liens={{ acces: { label: 'Ouvrir dans RH', title: "Ouvrir le volet Demandes d'accès du module RH", onClick: () => navigate('/rh/acces') } }} items={[
         ...accesAEtudier.map((d) => ({
-          id: `acces_${d.id}`, categorie: 'acces', icone: KeyRound, couleur: '#BC3C31',
+          id: `acces_${d.id}`, categorie: 'acces', icone: KeyRound, couleur: '#0284c7',
           titre: `${d.nom} demande un accès`,
           sous: `Identifiant « ${d.login} »${d.poste ? ` · ${d.poste}` : ''}${d.telephone ? ` · ${d.telephone}` : ''}`,
           action: { label: 'Étudier', onClick: () => setAccesOuvert(d.id) }

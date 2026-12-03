@@ -22,7 +22,6 @@ const PBKDF2_ITER = 100000
 const ROLES_DECIDEURS = ['rh', 'info'] // qui peut approuver ou refuser
 const MODULES_PAR_DEFAUT = ['taches']  // accès d'un nouveau compte
 const MAX_PAR_HEURE = 5
-
 function ensureAdmin() {
   if (getApps().length) return true
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT
