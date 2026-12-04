@@ -21,12 +21,13 @@ export const useMajStore = create((set) => ({
   derniereVerif: 0,       // date de la dernière vérification réussie
   distante: null,         // contenu de /version.json (version publiée)
   erreur: false,          // la dernière vérification a échoué
-  installPrompt: null     // proposition d'installation (beforeinstallprompt)
+  installPrompt: null,    // proposition d'installation (beforeinstallprompt)
+  vientDInstaller: false  // l'application a été installée pendant que cette page était ouverte
 }))
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); useMajStore.setState({ installPrompt: e }) })
-  window.addEventListener('appinstalled', () => useMajStore.setState({ installPrompt: null }))
+  window.addEventListener('appinstalled', () => useMajStore.setState({ installPrompt: null, vientDInstaller: true }))
 }
 
 // Cherche une nouvelle version. Renvoie { disponible, erreur }.

@@ -19,6 +19,7 @@ export async function notifierBeneficiaire(d, secteurLabel) {
   await pushToUsers([d.beneficiaireUid], {
     title: '💸 Paiement décaissé : confirmation requise',
     body: corps,
-    url: '/'
+    url: '/',
+    module: 'depense'
   })
 }

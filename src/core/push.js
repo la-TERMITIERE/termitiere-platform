@@ -3,7 +3,7 @@
 // serveur (fonction Netlify send-push, variable VAPID_PRIVATE).
 import { getAll, setItem, removeItem } from './db'
 import { auth } from './firebase'
-import { notifsActives } from './alertes'
+import { notifsActives, modulesMuets } from './alertes'
 
 // Doit correspondre exactement à VAPID_PUBLIC côté serveur (Netlify). Surchargée
 // via VITE_VAPID_PUBLIC si vous générez votre propre paire de clés.
@@ -79,6 +79,7 @@ export async function subscribeToPush(user) {
       login: user.login,
       endpoint: json.endpoint,
       sub: json,
+      muets: modulesMuets(),
       ua: navigator.userAgent.slice(0, 120),
       createdAt: Date.now()
     })
@@ -137,6 +138,7 @@ export async function pushToUsers(uids, payload) {
     const all = await getAll('push_subs')
     const subscriptions = all
       .filter((s) => s.sub && (wanted.includes(s.uid) || wanted.includes(s.login)))
+      .filter((s) => !(s.muets || []).includes(payload?.module))
       .map((s) => s.sub)
     if (!subscriptions.length) return
     const res = await fetch('/.netlify/functions/send-push', {

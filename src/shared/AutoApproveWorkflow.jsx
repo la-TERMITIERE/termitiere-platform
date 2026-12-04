@@ -100,7 +100,7 @@ export default function AutoApproveWorkflow({ collection, module, lien = `/${mod
             body: `${d.num || ''} : délai de 10 min dépassé, autorisation accordée`,
             module, forUsers: dest, link: lien
           })
-          pushToUsers(dest, { title: 'Autorisation certifiée automatiquement ✅', body: `${d.num || ''}`, url: lien })
+          pushToUsers(dest, { title: 'Autorisation certifiée automatiquement ✅', body: `${d.num || ''}`, url: lien, module })
         }
       } catch (e) { /* best effort — un autre client réessaiera au prochain tick */ }
     }

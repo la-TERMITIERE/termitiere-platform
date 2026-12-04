@@ -132,7 +132,7 @@ export default async () => {
       title: titre, body: corps, url: lien, type: 'demande', module: 'projet', urgent: true
     })
     pushWrites = Object.values(subsVal)
-      .filter((s) => uidsCibles.has(s.uid))
+      .filter((s) => uidsCibles.has(s.uid) && !(s.muets || []).includes('projet'))
       .map((s) =>
         webpush.sendNotification(s.sub, payload).catch((e) => {
           // 404/410 = abonnement expiré : on ne le nettoie pas ici (best-effort),

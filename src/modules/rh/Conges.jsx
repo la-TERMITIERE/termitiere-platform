@@ -9,6 +9,8 @@ import Button from '../../shared/ui/Button'
 import Modal from '../../shared/ui/Modal'
 import Badge from '../../shared/ui/Badge'
 import { useCollection } from '../../hooks/useFirestore'
+import { useAuth } from '../../hooks/useAuth'
+import { notify } from '../../core/notify'
 import { addItem, updateItem, removeItem } from '../../core/db'
 import { toast } from '../../core/notifications'
 import { formatDateShort, todayStr } from '../../utils/formatters'
@@ -30,6 +32,7 @@ export default function Conges() {
   const typesConge = useTypesConge() // types et nombre de jours réglés dans Paramètres, Congés
   const { data: conges } = useCollection(COL.conges)
   const { data: employes } = useCollection(COL.employes)
+  const user = useAuth((s) => s.user)
   const [recherche, setRecherche] = useState('')
   const [modal, setModal] = useState(null)
   const [detailId, setDetailId] = useState(null)
@@ -85,13 +88,25 @@ export default function Conges() {
     try {
       // Corriger une demande garde son statut (en attente, approuvée ou refusée) ; une nouvelle demande part en attente.
       if (modal.id) await updateItem(COL.conges, modal.id, data)
-      else await addItem(COL.conges, { ...data, statut: 'en_attente' })
+      else await addItem(COL.conges, { ...data, statut: 'en_attente', creeParUid: user?.uid || '' })
       toast.success(modal.id ? 'Demande corrigée ✓' : 'Demande enregistrée ✓'); setModal(null)
     } catch (err) { toast.error(err?.message || 'Enregistrement impossible : réessayez') }
   }
+  // La personne qui a saisi la demande, et l'employé s'il a un compte, sont prévenus de la décision.
+  function prevenirDemandeur(c, statut) {
+    const emp = employes.find((e) => e.id === c.employeId)
+    const cibles = [...new Set([c.creeParUid, emp?.userId, emp?.userLogin].filter(Boolean))].filter((x) => x !== user?.uid && x !== user?.login)
+    if (!cibles.length) return
+    const accord = statut === 'approuve'
+    notify({ type: accord ? 'approuve' : 'refus', title: accord ? 'Congé approuvé ✅' : 'Congé refusé ⛔',
+      body: `${c.employeNom || empNom(c.employeId)} : ${libelleDemandeConge(typesConge, c)}, du ${formatDateShort(c.dateDebut)} au ${formatDateShort(c.dateFin)}`,
+      module: 'rh', forUsers: cibles, excludeUid: user?.uid, link: '/rh/conges' }).catch(() => {})
+  }
   async function decider(c, statut) {
-    try { await updateItem(COL.conges, c.id, { statut }); toast.success(statut === 'approuve' ? 'Approuvé ✓' : 'Refusé') }
-    catch (err) { toast.error(err?.message || 'Action impossible : réessayez') }
+    try {
+      await updateItem(COL.conges, c.id, { statut }); toast.success(statut === 'approuve' ? 'Approuvé ✓' : 'Refusé')
+      prevenirDemandeur(c, statut)
+    } catch (err) { toast.error(err?.message || 'Action impossible : réessayez') }
   }
   // Suppression réservée à l'administration ; la fenêtre « Motif » sert de confirmation.
   const supprimer = (c) => supprimerAvecRetour(() => removeItem(COL.conges, c.id), 'Demande supprimée')
