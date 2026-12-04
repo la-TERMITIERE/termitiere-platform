@@ -3,6 +3,7 @@
 // serveur (fonction Netlify send-push, variable VAPID_PRIVATE).
 import { getAll, setItem, removeItem } from './db'
 import { auth } from './firebase'
+import { notifsActives } from './alertes'
 
 // Doit correspondre exactement à VAPID_PUBLIC côté serveur (Netlify). Surchargée
 // via VITE_VAPID_PUBLIC si vous générez votre propre paire de clés.
@@ -52,7 +53,7 @@ function memeCle(sub, cleAttendue) {
 // Abonne l'appareil courant aux notifications push et enregistre l'abonnement
 // (associé à l'utilisateur) pour que le serveur puisse lui pousser des messages.
 export async function subscribeToPush(user) {
-  if (!user || !pushSupported()) return false
+  if (!user || !pushSupported() || !notifsActives()) return false
   if (Notification.permission !== 'granted') return false
   try {
     const reg = await navigator.serviceWorker.ready
@@ -111,6 +112,21 @@ export async function abonnementDeLAppareil() {
 // notifications du précédent. Best effort — ne bloque jamais la déconnexion.
 export async function oublierAbonnementPush(endpoint) {
   try { if (endpoint) await removeItem('push_subs', keyFor(endpoint)) } catch { /* ignore */ }
+}
+
+// Coupe le push sur cet appareil (Paramètres) : l'enregistrement est retiré de la base puis l'abonnement du navigateur résilié.
+export async function desabonnerPush() {
+  if (!pushSupported()) return
+  try {
+    // Sans service worker (développement), `ready` ne répond jamais.
+    const reg = await navigator.serviceWorker.getRegistration()
+    const sub = await reg?.pushManager.getSubscription()
+    if (!sub) return
+    await oublierAbonnementPush(sub.endpoint)
+    await sub.unsubscribe()
+  } catch (e) {
+    console.warn('[push] désabonnement échoué :', e)
+  }
 }
 
 // Pousse une notification (title/body/url) aux abonnements des utilisateurs ciblés.

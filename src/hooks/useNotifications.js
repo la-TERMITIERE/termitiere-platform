@@ -11,7 +11,7 @@ import { useLocation } from 'react-router-dom'
 import { useCollection } from './useFirestore'
 import { useAuth } from './useAuth'
 import { updateItem, setItem } from '../core/db'
-import { useAlertesStore, setBadgeApp } from '../core/alertes'
+import { useAlertesStore, setBadgeApp, notifsActives } from '../core/alertes'
 import { peutVoirNotifSiteGym } from '../core/gymSites'
 import { sansTiretLong } from '../core/notify'
 
@@ -155,6 +155,7 @@ export function useNotifications() {
       shownRef.current.add(n.id)
       if ((n.createdAt || 0) < MOUNT_TS) continue
       if (aMarque(n, 'readBy', user.uid)) continue
+      if (!notifsActives()) continue
       const urgent = TYPES_URGENTS.includes(n.type)
       if (document.visibilityState === 'hidden') {
         notifSysteme(n)

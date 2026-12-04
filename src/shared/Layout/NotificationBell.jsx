@@ -8,7 +8,7 @@ import { Bell, Check, BellRing, BellOff, X, Volume2, VolumeX, ChevronRight } fro
 import { useNotifications, lienNotif } from '../../hooks/useNotifications'
 import { useAuth } from '../../hooks/useAuth'
 import { subscribeToPush, pushSupported } from '../../core/push'
-import { sonActif, setSonActif, jouerDing } from '../../core/alertes'
+import { sonActif, setSonActif, jouerDing, setNotifsActives } from '../../core/alertes'
 import { themeOf } from './moduleTheme'
 
 const EMOJI = {
@@ -50,6 +50,7 @@ export default function NotificationBell() {
 
   async function activerAlertes() {
     if (typeof Notification === 'undefined') return
+    setNotifsActives(true)
     try {
       const p = await Notification.requestPermission()
       setPerm(p)

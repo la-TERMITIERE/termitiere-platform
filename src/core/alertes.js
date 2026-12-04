@@ -15,6 +15,16 @@ export const setSonActif = (v) => {
   try { localStorage.setItem(CLE_SON, v ? '1' : '0') } catch { /* ignore */ }
 }
 
+// Notifications de cet appareil : coupées depuis les Paramètres, plus de bandeau, de son ni de notification système.
+// Elles restent visibles dans la cloche.
+const CLE_NOTIFS = 'termitiere_notif_actives'
+export const notifsActives = () => {
+  try { return localStorage.getItem(CLE_NOTIFS) !== '0' } catch { return true }
+}
+export const setNotifsActives = (v) => {
+  try { localStorage.setItem(CLE_NOTIFS, v ? '1' : '0') } catch { /* ignore */ }
+}
+
 // ── Son : petit « ding » synthétisé (aucun fichier audio à charger) ───────────
 // Les navigateurs bloquent l'audio tant que l'utilisateur n'a pas interagi avec
 // la page : on crée le contexte à la 1re interaction et on le réveille ensuite.

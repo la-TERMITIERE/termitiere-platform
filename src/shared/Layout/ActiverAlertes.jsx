@@ -10,6 +10,7 @@ import { BellRing, X, Share, Smartphone } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { subscribeToPush, pushSupported } from '../../core/push'
 import { toast } from '../../core/notifications'
+import { notifsActives, setNotifsActives } from '../../core/alertes'
 
 const CLE_REPORT = 'termitiere_alertes_report'
 const REPORT_MS = 3 * 24 * 60 * 60 * 1000 // 3 jours
@@ -43,6 +44,7 @@ export default function ActiverAlertes() {
   async function activer() {
     if (typeof Notification === 'undefined') return
     setEnCours(true)
+    setNotifsActives(true)
     try {
       const p = await Notification.requestPermission()
       setPerm(p)
@@ -69,7 +71,7 @@ export default function ActiverAlertes() {
     setMasque(true)
   }
 
-  if (!user || masque) return null
+  if (!user || masque || !notifsActives()) return null
 
   // Cas iPhone non installé : le push est IMPOSSIBLE tant que l'app n'est pas
   // ajoutée à l'écran d'accueil. On explique la marche à suivre au lieu de rien

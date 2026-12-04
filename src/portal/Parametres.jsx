@@ -1,5 +1,5 @@
 // Paramètres : accessibles à tous les utilisateurs connectés (comme Mon compte). Réglages de la personne et de l'appareil en grille bento
-// de cartes de verre : profil, mise à jour, apparence, notifications, application installée.
+// de cartes de verre : profil, mise à jour, apparence, notifications (activer ou désactiver), application installée.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -13,7 +13,8 @@ import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../hooks/useTheme'
 import { usePreferences, TAILLES } from '../core/preferences'
 import { useMajStore, verifierMiseAJour, appliquerMiseAJour, viderCaches, installerApplication, VERSION_APP, DATE_CONSTRUCTION } from '../core/maj'
-import { subscribeToPush, pushSupported } from '../core/push'
+import { subscribeToPush, desabonnerPush, pushSupported } from '../core/push'
+import { notifsActives, setNotifsActives } from '../core/alertes'
 import { roleLabel } from '../core/roles'
 import { toast } from '../core/notifications'
 import { avatarGradient } from '../utils/color'
@@ -64,6 +65,8 @@ export default function Parametres() {
 
   const [notifPerm, setNotifPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported')
   const [activation, setActivation] = useState(false)
+  const [choixNotifs, setChoixNotifs] = useState(notifsActives)
+  const notifsOn = notifPerm === 'granted' && choixNotifs
   const [enLigne, setEnLigne] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
   const [application, setApplication] = useState(false)
   const iosSansInstall = estIOS() && !estInstallee() && !pushSupported()
@@ -96,6 +99,17 @@ export default function Parametres() {
         if (ok) toast.success('Notifications activées sur cet appareil ✅')
         else toast.warning('Alertes activées à l’écran, mais l’abonnement « appli fermée » a échoué.')
       } else if (p === 'denied') toast.warning('Notifications refusées. Autorisez-les dans les réglages du navigateur pour être alerté.')
+    } finally { setActivation(false) }
+  }
+  async function basculerNotifs(activer) {
+    if (activation) return
+    setNotifsActives(activer)
+    setChoixNotifs(activer)
+    if (activer) return activerNotifs()
+    setActivation(true)
+    try {
+      await desabonnerPush()
+      toast.success('Notifications désactivées sur cet appareil.')
     } finally { setActivation(false) }
   }
   async function testerNotif() {
@@ -195,12 +209,6 @@ export default function Parametres() {
             </div>
           ) : !pushSupported() ? (
             <p className="flex items-center gap-2 text-sm text-gray-500"><Smartphone size={16} /> Non disponible sur ce navigateur ou cet appareil.</p>
-          ) : notifPerm === 'granted' ? (
-            <div>
-              <p className="flex items-center gap-2 text-sm font-extrabold text-green-600 dark:text-green-400"><BellRing size={16} /> Activées sur cet appareil</p>
-              <p className="mt-1 text-xs text-gray-500">Demandes d’autorisation, validations et alertes vous parviennent, même application fermée.</p>
-              <Button className="mt-3" variant="outline" onClick={testerNotif}><Send size={15} /> Envoyer une notification de test</Button>
-            </div>
           ) : notifPerm === 'denied' ? (
             <div>
               <p className="flex items-center gap-2 text-sm font-extrabold text-red-600 dark:text-red-400"><BellOff size={16} /> Refusées</p>
@@ -208,8 +216,9 @@ export default function Parametres() {
             </div>
           ) : (
             <div>
-              <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">Recevez les demandes d’autorisation, sorties et validations sur cet appareil : même application fermée.</p>
-              <Button onClick={activerNotifs} loading={activation} style={{ backgroundColor: ROUGE }}><BellRing size={15} /> Activer les notifications</Button>
+              <Interrupteur actif={notifsOn} onChange={basculerNotifs} label="Notifications sur cet appareil"
+                aide={notifsOn ? 'Activées : les alertes vous parviennent, même application fermée.' : 'Désactivées : ni alerte ni son. La cloche garde vos messages.'} />
+              {notifsOn && <Button className="mt-3" variant="outline" onClick={testerNotif}><Send size={15} /> Envoyer une notification de test</Button>}
             </div>
           )}
         </ParamsCarte>
