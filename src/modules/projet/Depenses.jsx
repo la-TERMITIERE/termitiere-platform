@@ -1,5 +1,9 @@
 // Suivi des dépenses détaillé par projet.
 import { useState, useMemo, useEffect, useRef } from 'react'
+import PlusDeDetails from './PlusDeDetails'
+import CarteProjet from './CarteProjet'
+import BoutonTerminer from './BoutonTerminer'
+import ChampRecherche, { correspond } from '../../shared/ui/ChampRecherche'
 import { Plus, Pencil, Trash2, Wallet, TrendingDown, ChevronDown, MessageSquare, Send, FileSpreadsheet, FileText, Paperclip, HandCoins } from 'lucide-react'
 import InfoBulle from '../../shared/ui/InfoBulle'
 import Card from '../../shared/ui/Card'
@@ -21,7 +25,7 @@ import { STATUTS_PROJET, CATEGORIES_DEPENSE_PROJET as CATEGORIES } from './data'
 import { STATUTS_DECAISSEMENT } from '../depense/data'
 import { METIERS_PRESTATAIRE, TYPES_PAIEMENT_PRESTA, ChampMetier, nomsPrestatairesConnus, coordonneesPrestataires } from './prestataire'
 import { marquerVoletVu } from './vues'
-import { projetsVisibles, scopeParProjets, secteurEffectif, parCreationDesc } from './logic'
+import { projetsVisibles, scopeParProjets, secteurEffectif, parCreationDesc, besoinCompte, peutSupprimerEgpro } from './logic'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
@@ -69,7 +73,7 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
   // Tout le monde (y compris le chef de projet) peut créer/modifier les dépenses.
   const peutModifier = true
   // La secrétaire, l'agent, le superviseur et le chef de projet ne suppriment pas.
-  const peutSupprimer = !['chef_projet', 'secretaire', 'agent', 'superviseur', 'partenaire'].includes(role)
+  const peutSupprimer = peutSupprimerEgpro(role)
   // L'agent n'a accès qu'aux dépenses du mois en cours et du mois précédent (fenêtre
   // glissante de 2 mois) et ne voit pas les KPI globaux (budget/dépenses/solde),
   // réservés à la hiérarchie.
@@ -89,7 +93,7 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
   const depenses = useMemo(() => {
     const projetIds = new Set(projets.map((p) => p.id))
     const depuisBesoins = (depenseDepensesTous || [])
-      .filter((d) => d.source === 'besoin' && projetIds.has(d.projetId))
+      .filter((d) => besoinCompte(d) && projetIds.has(d.projetId))
       .map((d) => ({
         id: `besoin_${d.id}`, depenseDepId: d.id, projetId: d.projetId, tacheId: d.tacheId || '',
         montant: d.montant, date: d.date, categorie: 'sous_traitance', description: d.description || d.noteOrigine || '',
@@ -114,6 +118,11 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
 
   const [filtreProjet, setFiltreProjet]     = useState('')
   const [filtreCategorie, setFiltreCateg]   = useState('')
+  // Au départ on ne montre qu'une tuile par projet ; les lignes apparaissent à la demande.
+  const [recherche, setRecherche]       = useState('')
+  const [toutAfficher, setToutAfficher] = useState(false)
+  const demande = toutAfficher || !!(recherche.trim() || filtreProjet || filtreCategorie)
+  const revenirAuxProjets = () => { setRecherche(''); setToutAfficher(false); setFiltreProjet(''); setFiltreCateg('') }
   const [modal, setModal]     = useState(false)
   const [form, setForm]       = useState(VIDE)
   const [editing, setEditing] = useState(null)
@@ -173,6 +182,7 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
   }
 
   const supprimerNote = async (n) => {
+    if (!peutSupprimer) return
     await removeItem('projet_depenses_notes', n.id)
   }
 
@@ -204,8 +214,19 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
         return memeQue(now) || memeQue(moisPrecedent)
       })
     }
+    if (recherche.trim()) {
+      l = l.filter((d) => correspond(recherche, projets.find((p) => p.id === d.projetId)?.nom,
+        taches.find((t) => t.id === d.tacheId)?.titre, d.description, d.fournisseur))
+    }
     return [...l].sort((a, b) => (b.date || 0) - (a.date || 0))
-  }, [baseFiltree, restreintMoisCourant])
+  }, [baseFiltree, restreintMoisCourant, recherche, projets, taches])
+
+  // Une tuile par projet ayant des dépenses, le plus récemment dépensé en premier.
+  const projetsAvecDepenses = useMemo(() => {
+    const parProjet = new Map()
+    liste.forEach((d) => { if (!parProjet.has(d.projetId)) parProjet.set(d.projetId, d.date || 0) })
+    return projets.filter((p) => parProjet.has(p.id)).sort((a, b) => parProjet.get(b.id) - parProjet.get(a.id))
+  }, [liste, projets])
 
   const totalFiltre = useMemo(() => liste.reduce((s, d) => s + (Number(d.montant) || 0), 0), [liste])
 
@@ -493,6 +514,10 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
           <option value="">Toutes catégories</option>
           {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
+        <button type="button" onClick={() => (demande ? revenirAuxProjets() : setToutAfficher(true))} data-actif={demande}
+          aria-pressed={demande} className="puce-verre pj-puce rounded-xl px-3.5 py-2 text-sm font-bold">
+          {demande ? 'Voir les projets' : 'Afficher toutes'}
+        </button>
         {peutModifier && (
           <Button onClick={openCreate} size="sm"><Plus size={14} className="mr-1" />Nouvelle dépense</Button>
         )}
@@ -500,19 +525,28 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
           <>
             <span className="ml-auto text-sm font-bold text-gray-700">Total : {formatMoney(totalFiltre)}</span>
             <button onClick={exportExcel} title="Exporter Excel"
-              className="flex items-center gap-1 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs font-bold text-green-700 hover:bg-green-100">
+              className="pj-pilule pj-pilule--contour pj-vert pj-pilule--grande">
               <FileSpreadsheet size={14} /> Excel
             </button>
             <button onClick={exportPDF} title="Exporter PDF"
-              className="flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100">
+              className="pj-pilule pj-pilule--contour pj-rouge pj-pilule--grande">
               <FileText size={14} /> PDF
             </button>
           </>
         )}
       </div>
 
+      <ChampRecherche value={recherche} onChange={setRecherche} placeholder="Rechercher : projet, tâche, description, prestataire…" />
+
+      {filtreProjet && projets.find((p) => p.id === filtreProjet) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-base font-extrabold text-gray-900">{projets.find((p) => p.id === filtreProjet).nom}</p>
+          <BoutonTerminer projet={projets.find((p) => p.id === filtreProjet)} />
+        </div>
+      )}
+
       {/* Répartition par catégorie */}
-      {parCategorie.length > 0 && (
+      {demande && parCategorie.length > 0 && (
         <Card title={<span className="flex items-center gap-1">Répartition par catégorie <InfoBulle texte="Pourcentage de chaque catégorie = montant catégorie ÷ total des dépenses filtrées × 100." /></span>}>
           <div className="space-y-2">
             {parCategorie.sort((a, b) => b.total - a.total).map((c) => {
@@ -534,7 +568,17 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
 
       {/* Liste dépenses — regroupées par tâche, en lignes-cartes */}
       {!liste.length ? (
-        <Card><p className="py-10 text-center text-sm text-gray-400">Aucune dépense enregistrée.</p></Card>
+        <Card><p className="py-10 text-center text-sm text-gray-400">{demande ? 'Aucune dépense ne correspond.' : 'Aucune dépense enregistrée.'}</p></Card>
+      ) : !demande ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {projetsAvecDepenses.map((p) => (
+            <CarteProjet key={p.id} projet={p} onOuvrir={() => setFiltreProjet(p.id)}
+              color={secteurEffectif(p)?.color || '#94a3b8'} secteur={secteurEffectif(p)?.label}
+              taches={taches.filter((t) => t.projetId === p.id)}
+              depense={depenses.filter((d) => d.projetId === p.id).reduce((s, d) => s + (Number(d.montant) || 0), 0)}
+              voirBudget={!restreintMoisCourant} montrerDepense />
+          ))}
+        </div>
       ) : (
         <div className="space-y-5">
           {groupesParTache.map((g) => (
@@ -568,7 +612,7 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
                   {peutModifier && g.prevu > 0 && g.reste > 0 && (
                     <button onClick={(e) => { e.stopPropagation(); openSolder(g) }}
                       title={`Verser le reste (${formatMoney(g.reste)}) en un clic`}
-                      className="rounded-full border border-teal-300 bg-white px-2.5 py-1 text-[11px] font-bold text-teal-700 shadow-sm transition-all hover:bg-teal-50 hover:shadow-[0_0_10px_1px_rgba(13,148,136,0.45)]">
+                      className="pj-pilule pj-pilule--contour pj-teal">
                       💳 Solder
                     </button>
                   )}
@@ -633,7 +677,7 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
                         <button
                           onClick={() => (d.pieces.length === 1 ? ouvrirPiece(d.pieces[0]) : setDetail(d))}
                           title={d.pieces.length === 1 ? 'Voir le justificatif' : `Voir les ${d.pieces.length} justificatifs`}
-                          className="relative rounded-lg bg-gray-100 p-1.5 text-gray-500 shadow-sm transition-all hover:scale-105 hover:bg-teal-500 hover:text-white">
+                          className="pj-ico pj-gris relative">
                           <Paperclip size={13} />
                           {d.pieces.length > 1 && (
                             <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-teal-500 text-[8px] font-bold text-white">
@@ -644,7 +688,8 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
                       )}
                       <button onClick={() => setNoteDepId(noteDepId === d.id ? null : d.id)}
                         title="Commentaires"
-                        className={`relative rounded-lg p-1.5 shadow-sm transition-all hover:scale-105 ${noteDepId === d.id ? 'bg-teal-500 text-white' : 'bg-gray-100 text-gray-500 hover:bg-teal-500 hover:text-white'}`}>
+                        data-actif={noteDepId === d.id}
+                        className="pj-ico pj-teal relative">
                         <MessageSquare size={13} />
                         {notesDeDepense(d.id).length > 0 && (
                           <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-400 text-[8px] font-bold text-white">
@@ -653,10 +698,10 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
                         )}
                       </button>
                       {peutModifier && !d.depuisBesoin && (
-                        <button onClick={() => openEdit(d)} title="Modifier" className="rounded-lg border border-teal-200 bg-teal-50 p-1.5 text-teal-600 shadow-sm transition-all hover:scale-105 hover:border-teal-300 hover:bg-teal-100"><Pencil size={13} /></button>
+                        <button onClick={() => openEdit(d)} title="Modifier" className="pj-ico pj-teal"><Pencil size={13} /></button>
                       )}
                       {peutSupprimer && !d.depuisBesoin && (
-                        <button onClick={() => handleDelete(d)} title="Supprimer" className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 shadow-sm transition-all hover:scale-105 hover:border-red-300 hover:bg-red-100"><Trash2 size={13} /></button>
+                        <button onClick={() => handleDelete(d)} title="Supprimer" className="pj-ico pj-rouge"><Trash2 size={13} /></button>
                       )}
                     </div>
                   </div>
@@ -718,6 +763,7 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
                   pieces={d.pieces || []}
                   onAdd={handleAddPieceDepense}
                   onRemove={handleRemovePieceDepense}
+                  noDelete={!peutSupprimer}
                   label="Justificatifs (reçus, factures…)"
                 />
               </div>
@@ -753,7 +799,7 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
               </div>
               {detteNette > 0 && (
                 <button onClick={ouvrirRemboursement}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-[0_4px_12px_-2px_rgba(124,58,237,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-violet-700">
+                  className="pj-pilule pj-violet pj-pilule--grande">
                   <HandCoins size={14} /> Rembourser
                 </button>
               )}
@@ -873,7 +919,7 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
                             <p className="text-sm text-gray-600">{n.texte}</p>
                             <p className="text-[10px] text-gray-400">{n.createdAt ? new Date(n.createdAt).toLocaleDateString('fr-FR', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : ''}</p>
                           </div>
-                          <button onClick={() => supprimerNote(n)} className="rounded-lg border border-red-200 bg-red-50 p-1 text-red-500 transition-colors hover:border-red-300 hover:bg-red-100"><Trash2 size={12} /></button>
+                          {peutSupprimer && <button onClick={() => supprimerNote(n)} className="pj-ico pj-rouge"><Trash2 size={12} /></button>}
                         </div>
                       ))}
                     </div>
@@ -888,7 +934,7 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); envoyerNote() } }}
                   />
                   <button onClick={envoyerNote} disabled={noteSaving || !noteTexte.trim()}
-                    className="flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-2 text-xs font-bold text-white hover:bg-teal-700 disabled:opacity-40">
+                    className="pj-pilule pj-teal pj-pilule--grande">
                     <Send size={13} />
                   </button>
                 </div>
@@ -992,6 +1038,22 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
               value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
           </div>
 
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600">Prestataire / fournisseur <span className="text-red-500">*</span></label>
+                <ChampAutocomplete
+                  value={form.fournisseur}
+                  suggestions={prestatairesConnus}
+                  placeholder="ex: Kofi Adjovi"
+                  onChange={(val) => {
+                    const coord = coordPrestataires.get(val.trim().toLowerCase())
+                    setForm((f) => ({
+                      ...f, fournisseur: val,
+                      prestataireTelephone: f.prestataireTelephone || coord?.telephone || f.prestataireTelephone,
+                      prestataireMetier:    f.prestataireMetier    || coord?.metier    || f.prestataireMetier
+                    }))
+                  }} />
+              </div>
+
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600">
               Source de financement
@@ -1008,7 +1070,8 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
               <div className="flex flex-wrap gap-2">
                 {SOURCES_FIN.map((s) => (
                   <button key={s.id} type="button" onClick={() => setForm((f) => ({ ...f, sourceFinancement: s.id }))}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${form.sourceFinancement === s.id ? (s.id === 'pau' ? 'border-violet-400 bg-violet-50 text-violet-800' : 'border-teal-400 bg-teal-50 text-teal-800') : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'}`}>
+                    data-actif={form.sourceFinancement === s.id} style={{ '--puce': s.id === 'pau' ? '#7c3aed' : '#0d9488' }}
+                    className="puce-verre rounded-xl px-3 py-1.5 text-xs font-bold">
                     {form.sourceFinancement === s.id ? '✓ ' : ''}{s.id === 'pau' ? '💜 ' : ''}{s.label}
                   </button>
                 ))}
@@ -1019,24 +1082,9 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
             </p>
           </div>
 
-          <div className="rounded-xl border border-teal-100 bg-teal-50 p-3 space-y-3">
-            <p className="text-xs font-bold uppercase text-teal-700">Coordonnées du prestataire</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gray-600">Nom du prestataire <span className="text-red-500">*</span></label>
-                <ChampAutocomplete
-                  value={form.fournisseur}
-                  suggestions={prestatairesConnus}
-                  placeholder="ex: Kofi Adjovi"
-                  onChange={(val) => {
-                    const coord = coordPrestataires.get(val.trim().toLowerCase())
-                    setForm((f) => ({
-                      ...f, fournisseur: val,
-                      prestataireTelephone: f.prestataireTelephone || coord?.telephone || f.prestataireTelephone,
-                      prestataireMetier:    f.prestataireMetier    || coord?.metier    || f.prestataireMetier
-                    }))
-                  }} />
-              </div>
+          <PlusDeDetails contenu="Téléphone, métier du prestataire, type de paiement" ouvertAuDepart={!!editing}>
+            <div className="rounded-xl border border-teal-100 bg-teal-50 p-3">
+              <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-600">Téléphone</label>
                 <input className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
@@ -1057,8 +1105,9 @@ export default function Depenses({ secteurSeul = null, secteurExclu = null }) {
                   {Object.entries(TYPES_PAIEMENT_PRESTA).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </select>
               </div>
+              </div>
             </div>
-          </div>
+          </PlusDeDetails>
 
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="ghost" onClick={() => setModal(false)}>Annuler</Button>

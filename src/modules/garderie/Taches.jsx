@@ -11,6 +11,7 @@ import Select from '../../shared/forms/Select'
 import { useCollection } from '../../hooks/useFirestore'
 import { useAuth } from '../../hooks/useAuth'
 import { setItem, removeItem } from '../../core/db'
+import { peutSupprimerGarderie } from './logic'
 import { audit } from '../../core/audit'
 import { toast } from '../../core/notifications'
 import { notify } from '../../core/notify'
@@ -40,6 +41,8 @@ const empty = () => ({
 })
 
 function TacheRow({ t, canGerer, toggleFait, setModal, setToDelete }) {
+  const { user, role } = useAuth()
+  const peutSupprimer = peutSupprimerGarderie(user, role)
   return (
     <div className={`flex items-start gap-3 px-4 py-3 transition-colors ${t.fait ? 'bg-green-50/40' : 'hover:bg-orange-50'}`}>
       <button onClick={() => toggleFait(t)} className="mt-0.5 shrink-0" title={t.fait ? 'Remettre à faire' : 'Marquer comme effectuée'}>
@@ -60,10 +63,12 @@ function TacheRow({ t, canGerer, toggleFait, setModal, setToDelete }) {
       </div>
       {canGerer ? (
         <div className="flex shrink-0 gap-1">
-          <button onClick={() => setModal({ data: { ...empty(), ...t }, isNew: false, id: t.id })}
+          <button title="Modifier" onClick={() => setModal({ data: { ...empty(), ...t }, isNew: false, id: t.id })}
             className="rounded p-1.5 text-orange-600 hover:bg-orange-100"><FilePen size={15} /></button>
-          <button onClick={() => setToDelete(t)}
-            className="rounded p-1.5 text-red-500 hover:bg-red-100"><Trash2 size={15} /></button>
+          {peutSupprimer && (
+            <button title="Supprimer" onClick={() => setToDelete(t)}
+              className="rounded p-1.5 text-red-500 hover:bg-red-100"><Trash2 size={15} /></button>
+          )}
         </div>
       ) : (
         <span className="shrink-0 text-gray-300" title="Lecture seule"><Lock size={14} /></span>
@@ -207,7 +212,7 @@ function OngletTaches() {
         <p>
           {canGerer
             ? 'Programmez des tâches pour les tatas et/ou la gérante de la garderie. Ils pourront cocher chaque tâche une fois effectuée.'
-            : 'Cochez une tâche une fois qu\'elle est effectuée. Seule la direction peut créer, modifier ou supprimer une tâche.'}
+            : 'Cochez une tâche une fois qu\'elle est effectuée. Seule la direction peut créer ou modifier une tâche, et seule l\'administration peut la supprimer.'}
         </p>
       </div>
 

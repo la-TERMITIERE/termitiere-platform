@@ -45,8 +45,8 @@ export const definirNiveauMoi = (n) => { niveauMoi = n || null }
 export const niveauTaches = (role) => niveauMoi || NIVEAU_PAR_ROLE[role] || 'emp'
 // Voit toutes les tâches de l'entreprise.
 export const voitToutesLesTaches = (role) => ['chef', 'dir', 'rh'].includes(niveauTaches(role))
-// Confie des tâches à n'importe qui ; les autres ne s'en confient qu'à eux-mêmes.
-export const peutAssignerAuxAutres = (role) => niveauTaches(role) !== 'emp'
+// Tout le monde peut se noter une tâche, en confier une à quelqu'un et créer une tâche d'équipe (décision du 04/12/2026) :
+// le niveau ne règle que ce qu'on VOIT, chacun ne voyant au minimum que les tâches qui le concernent.
 // Voit les objectifs et les routines de toute l'équipe.
 export const voitToutesLesEquipes = (role) => niveauTaches(role) !== 'emp'
 // Supprimer pour de bon : l'accès total seulement (jamais un agent). Les autres archivent.
@@ -56,7 +56,19 @@ export const peutSupprimerTache = (role) => isFullAccessRole(role)
 export const estDestinataire = (t, moi) => !!moi && t.destUid === moi
 export const estAuteur = (t, moi) => !!moi && t.parUid === moi
 export const estMembre = (t, moi) => !!moi && (t.membres || []).some((m) => m.uid === moi)
-export const estChefEquipe = (t, moi) => !!moi && (t.membres || []).some((m) => m.uid === moi && m.leader)
+export const estChefEquipe = (t, moi) => !!moi && (t.membres || []).some((m) => (m.uid === moi && m.leader)) || (!!moi && (t.membres || []).length > 0 && t.destUid === moi)
+
+// Toute l'équipe, chef compris. En base, le chef est le destinataire (`destUid`) et `membres` ne liste que les autres ;
+// son avancement est dans `sousStatutChef`. Une tâche terminée avant ce champ le compte comme ayant terminé.
+export const equipeDe = (t) => {
+  const membres = t.membres || []
+  if (!membres.length) return []
+  const chef = {
+    uid: t.destUid, nom: t.destNom, leader: true, chef: true,
+    sousStatut: t.sousStatutChef || (t.statut === 'Terminé' ? 'Terminé' : 'À faire'), lienRapport: t.lienRapportChef || ''
+  }
+  return [chef, ...membres.filter((m) => m.uid !== t.destUid)]
+}
 export const voitLaTache = (t, moi, role) => voitToutesLesTaches(role) || estDestinataire(t, moi) || estAuteur(t, moi) || estMembre(t, moi)
 export const peutModifierLaTache = (t, moi, role) => niveauTaches(role) === 'chef' || estAuteur(t, moi)
 export const peutChangerLeStatut = (t, moi, role) => niveauTaches(role) === 'chef' || estAuteur(t, moi) || estDestinataire(t, moi) || estChefEquipe(t, moi)
@@ -86,6 +98,17 @@ export const libelleEcheance = (t, jour = todayStr()) => {
 
 // Participants à une tâche (hors la personne donnée) : destinataire, auteur et membres de l'équipe.
 export const participants = (t, sauf = null) => [...new Set([t.destUid, t.parUid, ...(t.membres || []).map((m) => m.uid)].filter((u) => u && u !== sauf))]
+
+// Où en est la personne (ou l'équipe) à qui on a confié la tâche : texte court, vide quand le statut et le pourcentage suffisent.
+export const suiviTache = (t, moi) => {
+  const membres = equipeDe(t)
+  if (membres.length) {
+    const finis = membres.filter((m) => m.sousStatut === 'Terminé').length
+    const attente = membres.filter((m) => (m.sousStatut || 'À faire') === 'À faire').length
+    return `${finis} sur ${membres.length} ${finis > 1 ? 'ont' : 'a'} terminé${attente ? ` · ${attente} pas encore commencé${attente > 1 ? 's' : ''}` : ''}`
+  }
+  return t.destUid !== moi && (t.statut || 'À faire') === 'À faire' && !t.progression ? 'Pas encore commencée' : ''
+}
 
 // Progression d'une équipe : moyenne des sous-statuts (À faire 0, En cours 50, Terminé 100).
 export const progressionEquipe = (membres = []) => {

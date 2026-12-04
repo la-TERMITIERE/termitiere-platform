@@ -12,7 +12,7 @@ import PiecesJointes from '../../shared/ui/PiecesJointes'
 import { glassModalProps } from '../../utils/color'
 import { toast } from '../../core/notifications'
 import { todayStr } from '../../utils/formatters'
-import { COULEUR, peutAssignerAuxAutres, joursAvant } from './data'
+import { COULEUR, joursAvant, equipeDe, progressionEquipe } from './data'
 import { creerTache, modifierTache } from './actions'
 import { SelecteurPersonnes, ChoixPriorite, ChoixPersonne, ChampTuile as Tuile, EnteteFiche, iconePlate, StylesEnvoi, BoutonEnvoi, CarteEnvoi } from './ui'
 import { usePersonnel, useMoi } from './hooks'
@@ -24,23 +24,22 @@ const TYPES_TACHE = [
 ]
 const typeDe = (tache, moi) => (!tache ? null : (tache.membres || []).length ? 'equipe' : tache.destUid === moi ? 'perso' : 'confiee')
 
-const vide = (moi, nom, role) => ({
-  titre: '', destUid: peutAssignerAuxAutres(role) ? '' : moi, destNom: peutAssignerAuxAutres(role) ? '' : nom,
+const vide = () => ({
+  titre: '', destUid: '', destNom: '',
   description: '', resultatAttendu: '', dateDebut: '', dateLimite: '', priorite: 'Moyenne', categorie: '', note: '', rapportRequis: false, membres: [], pieces: []
 })
 
 export default function TacheForm({ tache, categories = [], nbExistantes = 0, onClose, onSaved }) {
-  const { moi, nom, role } = useMoi()
+  const { moi, nom } = useMoi()
   const { personnel } = usePersonnel()
-  const [f, setF] = useState(() => (tache ? { ...vide(moi, nom, role), ...tache, membres: tache.membres || [], pieces: tache.pieces || [] } : vide(moi, nom, role)))
+  const [f, setF] = useState(() => (tache ? { ...vide(), ...tache, membres: tache.membres || [], pieces: tache.pieces || [] } : vide()))
   const [enCours, setEnCours] = useState(false)
   const [envoyee, setEnvoyee] = useState(false)
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
-  const autres = peutAssignerAuxAutres(role)
   const modif = !!tache
 
-  // Type de tâche : un employé simple ne crée que des tâches personnelles.
-  const [type, setType] = useState(() => typeDe(tache, moi) || (autres ? 'confiee' : 'perso'))
+  // Type de tâche : ouvert à tout le monde.
+  const [type, setType] = useState(() => typeDe(tache, moi) || 'confiee')
   // Équipe : la liste des membres (le chef compris) et le chef, choisi parmi eux. Par défaut, la personne qui crée la tâche en fait partie et la dirige.
   const [equipe, setEquipe] = useState(() => (tache && (tache.membres || []).length ? [tache.destUid, ...tache.membres.map((m) => m.uid)] : [moi]))
   const [chef, setChef] = useState(() => (tache && (tache.membres || []).length ? tache.destUid : moi))
@@ -54,7 +53,6 @@ export default function TacheForm({ tache, categories = [], nbExistantes = 0, on
     setEquipe(uids)
     if (!uids.includes(chef)) setChef(uids.includes(moi) ? moi : uids[0] || '')
   }
-  const typesPossibles = autres ? TYPES_TACHE : TYPES_TACHE.filter((x) => x.id === 'perso')
   const typeActif = TYPES_TACHE.find((x) => x.id === type)
   const nomDe = (uid) => (uid === moi ? nom : personnel.find((p) => p.uid === uid)?.nom || uid)
   const membresEquipe = personnel.filter((p) => equipe.includes(p.uid))
@@ -65,10 +63,13 @@ export default function TacheForm({ tache, categories = [], nbExistantes = 0, on
     if (type === 'equipe') {
       if (equipe.length < 2) return toast.error("Une tâche d'équipe compte au moins deux personnes : ajoutez des membres")
       if (!chef || !equipe.includes(chef)) return toast.error("Choisissez le chef d'équipe parmi les membres")
-      const anciens = Object.fromEntries((f.membres || []).map((m) => [m.uid, m]))
+      // Chacun garde son avancement, y compris quand on change de chef.
+      const anciens = Object.fromEntries(equipeDe(tache || {}).map((m) => [m.uid, m]))
+      const fiche = (u) => ({ uid: u, nom: anciens[u]?.nom || nomDe(u), leader: false, sousStatut: anciens[u]?.sousStatut || 'À faire', lienRapport: anciens[u]?.lienRapport || '' })
       donnees = {
         ...f, destUid: chef, destNom: nomDe(chef),
-        membres: equipe.filter((u) => u !== chef).map((u) => anciens[u] || { uid: u, nom: nomDe(u), leader: false, sousStatut: 'À faire', lienRapport: '' })
+        membres: equipe.filter((u) => u !== chef).map(fiche),
+        sousStatutChef: fiche(chef).sousStatut, lienRapportChef: fiche(chef).lienRapport
       }
     } else if (!f.destUid) return toast.error('Choisissez le destinataire')
     if (!f.dateLimite) return toast.error('Indiquez la date limite')
@@ -80,7 +81,11 @@ export default function TacheForm({ tache, categories = [], nbExistantes = 0, on
         await modifierTache(tache, {
           titre: donnees.titre.trim(), description: donnees.description.trim(), resultatAttendu: donnees.resultatAttendu.trim(), categorie: donnees.categorie.trim(),
           priorite: donnees.priorite, dateDebut: donnees.dateDebut, dateLimite: donnees.dateLimite, note: donnees.note.trim(), rapportRequis: !!donnees.rapportRequis,
-          destUid: donnees.destUid, destNom: donnees.destNom, membres: donnees.membres, pieces: donnees.pieces
+          destUid: donnees.destUid, destNom: donnees.destNom, membres: donnees.membres, pieces: donnees.pieces,
+          ...(type === 'equipe' ? {
+            sousStatutChef: donnees.sousStatutChef, lienRapportChef: donnees.lienRapportChef,
+            ...(tache.statut !== 'Terminé' ? { progression: progressionEquipe([{ sousStatut: donnees.sousStatutChef }, ...donnees.membres]) } : {})
+          } : {})
         }, { uid: moi, nom })
         toast.success('Tâche mise à jour ✓')
         onSaved?.(tache.id)
@@ -176,10 +181,9 @@ export default function TacheForm({ tache, categories = [], nbExistantes = 0, on
         sous={type === 'perso' ? "Notez ce qu'il faut faire et pour quand." : type === 'equipe' ? "Titre, description, membres, puis le chef d'équipe." : "Choisissez la personne, la priorité et l'échéance : elle est prévenue tout de suite."} />
 
       {/* Type de tâche : trois boutons, puis l'explication du type choisi */}
-      {typesPossibles.length > 1 && (
         <div className="mb-3">
           <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Type de tâche">
-            {typesPossibles.map((x) => {
+            {TYPES_TACHE.map((x) => {
               const actif = type === x.id
               const Icone = x.icone
               return (
@@ -198,7 +202,6 @@ export default function TacheForm({ tache, categories = [], nbExistantes = 0, on
             <strong style={{ color: typeActif?.couleur }}>{typeActif?.label} : </strong>{typeActif?.aide}
           </p>
         </div>
-      )}
 
       {/* Même disposition qu'avant sur ordinateur : deux colonnes, les grands champs sur toute la largeur. */}
       <div className="params-verre grid gap-3 sm:grid-cols-2" style={{ '--p-accent': COULEUR }}>

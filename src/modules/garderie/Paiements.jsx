@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Plus, FileSpreadsheet, Printer, CheckCircle2, CreditCard, AlertTriangle, Wallet, UserPlus, User, Search } from 'lucide-react'
+import { Plus, FileSpreadsheet, Printer, CheckCircle2, CreditCard, AlertTriangle, Wallet, UserPlus, User, Search, FilePen, Trash2 } from 'lucide-react'
 import { genererRecuPaiement } from './recuPDF'
 import Card from '../../shared/ui/Card'
 import Button from '../../shared/ui/Button'
@@ -13,7 +13,8 @@ import ChampAutocomplete from '../../shared/forms/ChampAutocomplete'
 import ModePaiementBoutons from './ModePaiementBoutons'
 import { useCollection } from '../../hooks/useFirestore'
 import { useAuth } from '../../hooks/useAuth'
-import { setItem, updateItem } from '../../core/db'
+import { setItem, updateItem, removeItem } from '../../core/db'
+import { demanderMotif } from '../../core/motifSuppression'
 import { audit } from '../../core/audit'
 import { toast } from '../../core/notifications'
 import { notify } from '../../core/notify'
@@ -21,7 +22,7 @@ import { todayStr, genId, formatDateShort } from '../../utils/formatters'
 import { formatMoney } from '../../utils/formatters'
 import { glassModalProps, COULEUR_MODULE, icone3D } from '../../utils/color'
 import { TYPES_PAIEMENT, MODES_PAIEMENT, STATUTS_PAIEMENT, MOIS, programmeDuGroupe } from './data'
-import { tarifSuggere } from './logic'
+import { tarifSuggere, peutSupprimerGarderie } from './logic'
 import { useGarderieStore } from './store/garderieStore'
 import { exportRapportExcel } from '../../utils/excelReport'
 import { toggleScolariteClass } from './pastilles'
@@ -40,7 +41,10 @@ const empty = () => ({
 })
 
 export default function Paiements() {
-  const { user } = useAuth()
+  const { user, role } = useAuth()
+  const peutSupprimer = peutSupprimerGarderie(user, role)
+  // Suppression : un seul bouton au-dessus du tableau, puis on coche les paiements à enlever (null : pas de cases).
+  const [coches, setCoches] = useState(null)
   const { data: enfants }   = useCollection('garderie_enfants')
   const { data: paiements }   = useCollection('garderie_paiements')
   const { data: journaliers } = useCollection('garderie_journaliers')
@@ -220,25 +224,33 @@ export default function Paiements() {
   async function handlePayJournalier() {
     if (joPaySaving || !joPayModal) return
     const d = joPayModal
-    if (!d.journalierId) return toast.error('Sélectionnez un enfant journalier')
+    if (!d.id && !d.journalierId) return toast.error('Sélectionnez un enfant journalier')
     if (!d.montantPaye || Number(d.montantPaye) <= 0) return toast.error('Montant requis')
     if (!d.date) return toast.error('Date requise')
     setJoPaySaving(true)
     try {
-      const id = genId()
+      const ancien = d.id ? paiements.find((p) => p.id === d.id) : null
+      const id = d.id || genId()
       await setItem('garderie_paiements', id, {
+        ...(ancien || {}),
         id,
         type: 'journalier',
-        enfantNom: d.enfantNom.trim(),
-        parentNom: d.parentNom.trim(),
+        enfantNom: (d.enfantNom || '').trim(),
+        parentNom: (d.parentNom || '').trim(),
         date: d.date,
         nombreJours: Number(d.nombreJours) || 1,
         montantPaye: Number(d.montantPaye),
         montantDu: Number(d.montantPaye),
         modePaiement: d.modePaiement,
         statut: 'paye',
-        notes: ''
+        notes: ancien?.notes || ''
       })
+      if (d.id) {
+        audit('garderie', 'JOURNALIER_PAIEMENT_EDIT', d.enfantNom, { ancienMontant: Number(ancien?.montantPaye) || 0, montant: Number(d.montantPaye) })
+        toast.success('Paiement mis à jour ✓')
+        setJoPayModal(null)
+        return
+      }
       audit('garderie', 'JOURNALIER_PAIEMENT', d.enfantNom, { montant: Number(d.montantPaye) })
       notify({ type: 'info', title: `💰 Paiement journalier : ${d.enfantNom}`, body: `${Number(d.montantPaye).toLocaleString('fr-FR')} FCFA`, module: 'garderie', forRoles: ['ge', 'df','gerante_garderie'], excludeUid: user.uid, link: '/garderie/paiements' })
       toast.success('Paiement enregistré ✓')
@@ -249,6 +261,31 @@ export default function Paiements() {
   }
 
   const set = (k, v) => setModal((m) => ({ ...m, data: { ...m.data, [k]: v } }))
+
+  // La fenêtre du motif et le journal sont gérés par removeItem ; une annulation n'enregistre rien.
+  async function supprimerPaiement(p) {
+    await removeItem('garderie_paiements', p.id)
+    toast.success('Paiement supprimé ✓')
+  }
+
+  const aSupprimer = coches ? liste.filter((p) => coches.has(p.id)) : []
+  const toutCoche = liste.length > 0 && aSupprimer.length === liste.length
+  const cocher = (id) => setCoches((c) => {
+    const suite = new Set(c)
+    if (!suite.delete(id)) suite.add(id)
+    return suite
+  })
+
+  // Un seul motif pour tous les paiements cochés ; chacun reste tracé dans le Journal.
+  async function supprimerCoches() {
+    if (!aSupprimer.length) return
+    const noms = aSupprimer.map((p) => p.enfantNom).filter(Boolean).join(', ')
+    const motif = await demanderMotif({ libelle: aSupprimer.length > 1 ? `${aSupprimer.length} paiements : ${noms}` : `Paiement : ${noms}` })
+    if (!motif) return
+    for (const p of aSupprimer) await removeItem('garderie_paiements', p.id, { motif })
+    toast.success(aSupprimer.length > 1 ? `${aSupprimer.length} paiements supprimés ✓` : 'Paiement supprimé ✓')
+    setCoches(null)
+  }
 
   async function handleSolde() {
     if (soldeSaving || !soldeModal) return
@@ -402,11 +439,12 @@ export default function Paiements() {
                   <th className="px-3 py-2 text-center">Nb jours</th>
                   <th className="px-3 py-2 text-right">Montant payé</th>
                   <th className="px-3 py-2 text-left">Mode</th>
+                  <th className="px-3 py-2 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {listeJournaliers.length === 0 && (
-                  <tr><td colSpan={6} className="py-8 text-center text-sm text-gray-400">
+                  <tr><td colSpan={7} className="py-8 text-center text-sm text-gray-400">
                     Aucun paiement journalier pour {MOIS[filtreJoMois - 1]} {filtreJoAnnee}.
                   </td></tr>
                 )}
@@ -426,6 +464,17 @@ export default function Paiements() {
                     <td className="px-3 py-2 text-xs text-gray-500">
                       {MODES_PAIEMENT.find((m) => m.id === p.modePaiement)?.label || '—'}
                     </td>
+                    <td className="px-3 py-2">
+                      <div className="flex justify-end gap-1">
+                        <button title="Modifier le paiement"
+                          onClick={() => setJoPayModal({ id: p.id, enfantNom: p.enfantNom || '', parentNom: p.parentNom || '', date: p.date || todayStr(), nombreJours: String(p.nombreJours || 1), montantPaye: String(p.montantPaye ?? ''), modePaiement: p.modePaiement || 'espece' })}
+                          className="rounded p-1 text-orange-600 hover:bg-orange-100"><FilePen size={14} /></button>
+                        {peutSupprimer && (
+                          <button title="Supprimer le paiement" onClick={() => supprimerPaiement(p)}
+                            className="rounded p-1 text-red-500 hover:bg-red-50"><Trash2 size={14} /></button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -438,7 +487,7 @@ export default function Paiements() {
                     <td className="px-3 py-2 text-right font-extrabold text-green-700">
                       {formatMoney(totalJo)}
                     </td>
-                    <td />
+                    <td colSpan={2} />
                   </tr>
                 </tfoot>
               )}
@@ -473,10 +522,37 @@ export default function Paiements() {
       </div>
 
 
+      {peutSupprimer && liste.length > 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {coches ? (
+            <>
+              <span className="mr-auto text-xs font-semibold text-gray-600">Cochez les paiements à supprimer.</span>
+              <button type="button" onClick={() => setCoches(null)}
+                className="rounded-full border border-gray-300 bg-white px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100">Annuler</button>
+              <button type="button" onClick={supprimerCoches} disabled={!aSupprimer.length}
+                className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-md hover:bg-red-700 disabled:opacity-40">
+                <Trash2 size={14} aria-hidden="true" /> Supprimer ({aSupprimer.length})
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setCoches(new Set())}
+              className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-4 py-2 text-xs font-bold text-red-600 shadow-sm hover:bg-red-50">
+              <Trash2 size={14} aria-hidden="true" /> Supprimer
+            </button>
+          )}
+        </div>
+      )}
+
       <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-[11px] font-bold uppercase tracking-wide text-gray-500">
             <tr>
+              {coches && (
+                <th className="w-10 pl-3 text-left">
+                  <input type="checkbox" className="h-5 w-5 accent-red-600" checked={toutCoche} aria-label="Tout cocher"
+                    onChange={() => setCoches(new Set(toutCoche ? [] : liste.map((p) => p.id)))} />
+                </th>
+              )}
               <th className="px-3 py-2.5 text-left">Enfant</th>
               <th className="px-3 py-2.5 text-left">Type</th>
               <th className="px-3 py-2.5 text-left">Période</th>
@@ -497,7 +573,13 @@ export default function Paiements() {
               const reste = (Number(p.montantDu) || 0) - (Number(p.montantPaye) || 0)
               const programme = programmeDePaiement(p)
               return (
-              <tr key={p.id} className="transition-all hover:-translate-y-px hover:bg-orange-50/60 hover:shadow-[0_4px_12px_-4px_rgba(0,0,0,0.1)]">
+              <tr key={p.id} className={`transition-all hover:-translate-y-px hover:bg-orange-50/60 hover:shadow-[0_4px_12px_-4px_rgba(0,0,0,0.1)] ${coches?.has(p.id) ? 'bg-red-50' : ''}`}>
+                {coches && (
+                  <td className="w-10 pl-3">
+                    <input type="checkbox" className="h-5 w-5 accent-red-600" checked={coches.has(p.id)} onChange={() => cocher(p.id)}
+                      aria-label={`Cocher le paiement de ${p.enfantNom || 'cet enfant'}`} />
+                  </td>
+                )}
                 <td className="px-3 py-3">
                   <div className="flex items-center gap-2">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-300 to-orange-600 text-xs font-bold text-white shadow-[0_3px_6px_-1px_rgba(234,88,12,0.5),inset_0_1px_1px_0_rgba(255,255,255,0.6),inset_0_-2px_3px_0_rgba(0,0,0,0.15)]">
@@ -569,7 +651,7 @@ export default function Paiements() {
           {liste.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-gray-200 bg-gray-50">
-                <td colSpan={5} className="px-3 py-2 text-xs font-bold text-gray-600 uppercase">
+                <td colSpan={coches ? 6 : 5} className="px-3 py-2 text-xs font-bold text-gray-600 uppercase">
                   Total {MOIS[filtreMois - 1]} {filtreAnnee}
                 </td>
                 <td className="px-3 py-2 text-right font-extrabold text-green-700">
@@ -640,7 +722,7 @@ export default function Paiements() {
         onClose={() => setJoPayModal(null)}
         size="md"
         {...glassModalProps('#E8390E')}
-        title="Paiement : Enfant journalier"
+        title={joPayModal?.id ? 'Modifier le paiement : Enfant journalier' : 'Paiement : Enfant journalier'}
         footer={
           <>
             <Button variant="outline" onClick={() => setJoPayModal(null)} disabled={joPaySaving}>Annuler</Button>
@@ -663,8 +745,19 @@ export default function Paiements() {
               </div>
             </div>
 
+            {joPayModal.id && (
+              <div className="grid grid-cols-2 gap-3">
+                <FormGroup label="Date *">
+                  <Input type="date" value={joPayModal.date} onChange={(e) => setJoPayModal((m) => ({ ...m, date: e.target.value }))} />
+                </FormGroup>
+                <FormGroup label="Nombre de jours">
+                  <Input type="number" min="1" value={joPayModal.nombreJours} onChange={(e) => setJoPayModal((m) => ({ ...m, nombreJours: e.target.value }))} />
+                </FormGroup>
+              </div>
+            )}
+
             {/* Sélecteur journalier */}
-            <FormGroup label="Enfant journalier *">
+            {!joPayModal.id && <FormGroup label="Enfant journalier *">
               <Select
                 value={joPayModal.journalierId || ''}
                 onChange={(e) => {
@@ -690,7 +783,7 @@ export default function Paiements() {
                     </option>
                   ))}
               </Select>
-            </FormGroup>
+            </FormGroup>}
 
             {/* Infos auto-remplies */}
             {joPayModal.journalierId && (

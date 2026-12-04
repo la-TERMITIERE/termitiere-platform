@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { FolderKanban, Clock, CheckCircle2, AlertTriangle, BellRing, X, Clock3, Wallet2, HandCoins, TimerOff, PartyPopper, Banknote } from 'lucide-react'
 import InfoBulle from '../../shared/ui/InfoBulle'
 import StatCard from '../../shared/ui/StatCard'
@@ -9,10 +9,12 @@ import Modal from '../../shared/ui/Modal'
 import { useCollection } from '../../hooks/useFirestore'
 import { setItem } from '../../core/db'
 import { STATUTS_PROJET, SEUILS_DEFAUT } from './data'
-import { avancementProjet, projetEnRetard, genererAlertes } from './logic'
+import { avancementProjet, projetEnRetard, genererAlertes, avancementMoyenProjets } from './logic'
 import { formatDateShort, todayStr } from '../../utils/formatters'
 import { useAuthStore } from '../../core/auth'
-import { projetsVisibles, scopeParProjets } from './logic'
+import { projetsVisibles, scopeParProjets, totalDepensesParProjet } from './logic'
+import LigneProjet from './LigneProjet'
+import useDepensesProjet from './useDepensesProjet'
 
 // Fermer une alerte sur le Dashboard la fait taire jusqu'au LENDEMAIN (reset
 // automatique, cf. visibiliteAlerte ci-dessous) — une seule fermeture suffit, pas
@@ -53,7 +55,7 @@ export default function Dashboard() {
   const { data: projetsTous }  = useCollection('projets')
   const { data: tachesTous }   = useCollection('projet_taches')
   const { data: configs }      = useCollection('projet_params')
-  const { data: depensesTous } = useCollection('projet_depenses')
+  const depensesTous = useDepensesProjet()
   const { data: fermeesDashboard } = useCollection('projet_alertes_dashboard_fermees')
   const { user: utilisateur, role } = useAuthStore()
 
@@ -63,6 +65,12 @@ export default function Dashboard() {
   const depenses = useMemo(() => scopeParProjets(depensesTous, projets), [depensesTous, projets])
 
   const [detail, setDetail] = useState(null)
+  // `depenses` réunit déjà les saisies et les besoins : une simple somme par projet suffit.
+  const depenseParProjet = useMemo(() => totalDepensesParProjet(depenses, []), [depenses])
+  const ligne = (p) => (
+    <LigneProjet key={p.id} projet={p} taches={taches.filter((t) => t.projetId === p.id)}
+      depense={depenseParProjet[p.id] || 0} voirBudget={role !== 'agent'} />
+  )
   const [resteOuvert, setResteOuvert] = useState(false) // détail de l'alerte groupée « reste à payer »
   const seuils = configs.find((c) => c.id === 'seuils') ?? SEUILS_DEFAUT
 
@@ -90,7 +98,7 @@ export default function Dashboard() {
   const recents = useMemo(() =>
     [...projets]
       .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
-      .slice(0, 8),
+      .slice(0, 5),
   [projets])
 
   // Vue d'ensemble — répartition par statut + avancement moyen, informatif pour
@@ -101,11 +109,7 @@ export default function Dashboard() {
       .filter((s) => s.count > 0),
   [projets])
 
-  const avancementMoyen = useMemo(() => {
-    if (!projets.length) return 0
-    const total = projets.reduce((s, p) => s + avancementProjet(taches.filter((t) => t.projetId === p.id), p), 0)
-    return Math.round(total / projets.length)
-  }, [projets, taches])
+  const avancementMoyen = useMemo(() => avancementMoyenProjets(projets, taches), [projets, taches])
 
   return (
     <div className="space-y-5">
@@ -238,31 +242,12 @@ export default function Dashboard() {
           {!recents.length ? (
             <p className="py-8 text-center text-sm text-gray-400">Aucun projet : créez-en un dans l'onglet Projets</p>
           ) : (
-            <div className="space-y-2">
-              {recents.map((p) => {
-                const tachesDuProjet = taches.filter((t) => t.projetId === p.id)
-                const pct = avancementProjet(tachesDuProjet, p)
-                return (
-                  <div key={p.id} className="rounded-2xl bg-white/50 px-3 py-2.5 text-sm shadow-sm transition-colors hover:bg-white/70">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs text-gray-400">{p.num}</span>
-                      <Badge tone={STATUTS_PROJET[p.statut]?.tone}>{STATUTS_PROJET[p.statut]?.label || p.statut}</Badge>
-                    </div>
-                    <p className="font-semibold text-gray-800">{p.nom}</p>
-                    {p.responsable && <p className="text-xs text-gray-500">Resp. : {p.responsable}</p>}
-                    {p.dureeIndeterminee
-                      ? <p className="text-xs italic text-gray-400">Durée indéterminée</p>
-                      : p.dateFin && <p className="text-xs text-gray-400">Échéance : {formatDateShort(p.dateFin)}</p>}
-                    <div className="mt-2 flex items-center gap-2">
-                      <div className="h-1.5 flex-1 rounded-full bg-gray-200/70">
-                        <div className="h-1.5 rounded-full bg-teal-500 transition-all" style={{ width: `${pct}%` }} />
-                      </div>
-                      <span className="text-[10px] font-bold text-gray-500">{pct}%</span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+            <>
+              <ul className="divide-y divide-gray-100 dark:divide-white/10">{recents.map(ligne)}</ul>
+              <Link to="/projet/projets/liste" className="mt-2 block text-center text-xs font-bold text-teal-700 hover:underline">
+                Voir tous les projets
+              </Link>
+            </>
           )}
         </Card>
 
@@ -304,17 +289,10 @@ export default function Dashboard() {
         {detail && (detail.liste.length === 0 ? (
           <p className="py-6 text-center text-sm text-gray-400">Aucun projet.</p>
         ) : (
-          <div className="space-y-2">
-            {detail.liste.map((p) => (
-              <div key={p.id} className="flex items-center justify-between rounded-2xl bg-gray-50 px-3 py-2.5 text-sm">
-                <div>
-                  <p className="font-semibold">{p.nom} <span className="font-mono text-xs text-gray-400">{p.num}</span></p>
-                  {p.responsable && <p className="text-xs text-gray-500">Resp. : {p.responsable}</p>}
-                </div>
-                <Badge tone={STATUTS_PROJET[p.statut]?.tone}>{STATUTS_PROJET[p.statut]?.label || p.statut}</Badge>
-              </div>
-            ))}
-          </div>
+          <ul className="divide-y divide-gray-100 rounded-2xl bg-white/85 px-2 dark:divide-white/10 dark:bg-white/5">
+            {/* La liste est figée à l'ouverture : on reprend la version à jour de chaque projet. */}
+            {detail.liste.map((p) => ligne(projets.find((x) => x.id === p.id) || p))}
+          </ul>
         ))}
       </Modal>
     </div>

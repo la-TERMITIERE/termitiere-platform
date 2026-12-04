@@ -17,9 +17,10 @@ const GRAIN = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg
 
 // Barre « verre dépoli » : fond teinté translucide + flou + reflet + icône en pastille 3D, pour
 // qu'elle ressorte nettement sur le fond de page (même recette que les bandeaux de filtres).
-export default function ChampRecherche({ value, onChange, placeholder = 'Rechercher par nom…', className = '', variant = 'light' }) {
+export default function ChampRecherche({ value, onChange, placeholder = 'Rechercher par nom…', className = '', variant = 'light', couleur }) {
   // Teinte = couleur du module courant (gym orange, logistique rouge…), marque par défaut sinon.
-  const accent = COULEUR_MODULE[useLocation().pathname.split('/')[1]] || '#BC3C31'
+  const module = useLocation().pathname.split('/')[1]
+  const accent = couleur || COULEUR_MODULE[module] || '#BC3C31'
   // `variant="glass"` : posée directement SUR le bandeau coloré d'un volet (blanc translucide,
   // même recette que le filtre de période et les pastilles de filtre du bandeau).
   if (variant === 'glass') {

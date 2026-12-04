@@ -290,7 +290,6 @@ export const MODULE_NAV = {
   projet: [
     { label: 'Dashboard',   to: '/projet',             icon: LayoutDashboard, end: true },
     { label: 'Pilotage & Contrôle', to: '/projet/pilotage', icon: Gauge, roles: PROJET_PILOTAGE_ROLES },
-    { label: 'Charge de travail', to: '/projet/charge-travail', icon: Users, roles: PROJET_PILOTAGE_ROLES },
     { label: 'Projets',     to: '/projet/projets',     icon: FolderKanban, badgeKey: 'projetProjets' },
     { label: 'Tâches',      to: '/projet/taches',      icon: ListChecks, badgeKey: 'projetTaches' },
     { label: 'BTP',         to: '/projet/btp',         icon: HardHat, roles: BTP_ROLES },

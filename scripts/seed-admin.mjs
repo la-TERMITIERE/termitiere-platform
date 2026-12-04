@@ -23,7 +23,7 @@ const DOMAIN = 'termitiere.internal'
 const USERS = [
   { login: 'admin', pass: 'admin123', nom: 'Administrateur', role: 'admin', modules: ['agro', 'logistique', 'evenementiel', 'rh'], secteur: 'Direction' },
   { login: 'controleur', pass: 'ctrl123', nom: 'Contrôleur', role: 'controleur', modules: ['agro', 'logistique'], secteur: 'Contrôle' },
-  { login: 'agent', pass: 'agent123', nom: 'Agent Edah Josué', role: 'agent', modules: ['agro'], secteur: 'Élevage' },
+  { login: 'agent', pass: 'agent123', nom: 'Agent Dossou Mireille', role: 'agent', modules: ['agro'], secteur: 'Élevage' },
   { login: 'agent_log', pass: 'log123', nom: 'Agent Logistique', role: 'agent', modules: ['logistique'], secteur: 'Transport' }
 ]
 

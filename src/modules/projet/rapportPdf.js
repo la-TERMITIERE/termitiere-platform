@@ -67,7 +67,7 @@ export async function genererRapportProjetPDF(projet, taches, depenses, commenta
   const kpiY = y + 8
   const kpiW = (W - MARGIN * 2) / 4
   const kpis = [
-    { label: 'Avancement', val: `${avancement}%` },
+    { label: 'Avancement', val: tachesProjet.length || projet.statut === 'termine' ? `${avancement}%` : 'Aucune tâche' },
     { label: 'Tâches',     val: `${tachesProjet.length}` },
     { label: 'En retard',  val: `${retard.length}` },
     { label: 'Budget',     val: formatMoney(budget) }

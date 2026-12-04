@@ -12,6 +12,7 @@ import Select from '../../shared/forms/Select'
 import { useCollection } from '../../hooks/useFirestore'
 import { useAuth } from '../../hooks/useAuth'
 import { setItem, updateItem, removeItem } from '../../core/db'
+import { peutSupprimerGarderie } from './logic'
 import { audit } from '../../core/audit'
 import { toast } from '../../core/notifications'
 import { notify } from '../../core/notify'
@@ -46,7 +47,8 @@ const emptyPersonnel = () => ({
 })
 
 export default function Personnel() {
-  const { user } = useAuth()
+  const { user, role } = useAuth()
+  const peutSupprimer = peutSupprimerGarderie(user, role)
   const { data: personnel } = useCollection('garderie_personnel')
   const { data: presences } = useCollection('garderie_presences')
 
@@ -188,22 +190,25 @@ export default function Personnel() {
     const target = toDelete
     setToDelete(null)
     try {
-      // Étape 1 (critique) : statut 'supprime' en base — seule garantie fiable après
-      // rechargement, puisque le masquage local (deletedIds) est éphémère.
-      await setItem('garderie_personnel', target.id, { ...target, statut: 'supprime', id: target.id })
+      // La suppression réelle d'abord : si le motif est annulé, la fiche reste telle quelle.
+      await removeItem('garderie_personnel', target.id)
       audit('garderie', 'PERSONNEL_DELETE', `${target.prenom} ${target.nom}`)
       toast.success(`${target.prenom} ${target.nom} supprimé(e) ✓`)
-      // Étape 2 (best-effort) : suppression complète — un échec ici n'est pas grave,
-      // le statut 'supprime' suffit déjà à le garder caché.
-      await removeItem('garderie_personnel', target.id).catch(() => {})
     } catch (err) {
-      // Échec réel (ex. droits Firebase) : on démasque et on prévient l'utilisateur
-      // au lieu de prétendre que la suppression a marché.
+      // Annulation ou échec réel : on réaffiche la fiche.
       setDeletedIds((prev) => { const next = new Set(prev); next.delete(target.id); return next })
-      toast.error(`Échec de la suppression de ${target.prenom} ${target.nom} : réessayez.`)
+      if (err?.code !== 'SUPPRESSION_ANNULEE') toast.error(`Échec de la suppression de ${target.prenom} ${target.nom} : réessayez.`)
     } finally {
       setDeleting(false)
     }
+  }
+
+  // Efface le pointage (ou l'absence) du jour affiché.
+  async function supprimerPointage(p, pt) {
+    const pid = pt.id || `pres_${p.id}_${dateFiltre}`
+    await removeItem('garderie_presences', pid)
+    setCache((prev) => { const next = { ...prev }; delete next[presenceKey(p.id, dateFiltre)]; return next })
+    toast.success(`Pointage de ${p.prenom} supprimé ✓`)
   }
 
   async function pointer(p, type) {
@@ -703,6 +708,10 @@ export default function Personnel() {
                         ) : (
                           <span className="text-gray-300 text-xs">—</span>
                         )}
+                        {peutSupprimer && pt && (
+                          <button onClick={() => supprimerPointage(p, pt)}
+                            className="mt-1 block text-[10px] text-gray-400 hover:text-red-600 underline">supprimer le pointage</button>
+                        )}
                       </td>
                     </tr>
                   )
@@ -784,11 +793,13 @@ export default function Personnel() {
                           className="rounded p-1 text-orange-600 hover:bg-orange-50">
                           <FilePen size={14} />
                         </button>
-                        <button title="Supprimer"
-                          onClick={() => setToDelete(p)}
-                          className="rounded p-1 text-red-500 hover:bg-red-50">
-                          <Trash2 size={14} />
-                        </button>
+                        {peutSupprimer && (
+                          <button title="Supprimer"
+                            onClick={() => setToDelete(p)}
+                            className="rounded p-1 text-red-500 hover:bg-red-50">
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

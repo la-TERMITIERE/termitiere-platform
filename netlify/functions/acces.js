@@ -3,9 +3,14 @@
 // Pourquoi côté serveur : un visiteur n'est pas connecté, donc la base (verrouillée à `auth != null`) lui refuse toute écriture ;
 // et la création d'un compte (profil + secret) ne doit jamais dépendre d'un navigateur. Cette fonction écrit avec le SDK Admin.
 //
-// Deux actions :
+// Actions :
 //   { action: 'soumettre', nom, login, telephone, poste, pass, site }   (publique : le visiteur demande un accès)
+//   { action: 'statut', id, suivi }                                     (publique : l'appareil demandeur lit où en est SA demande)
+//   { action: 'abonner', id, suivi, abonnement }                        (publique : l'appareil demandeur accepte d'être prévenu)
 //   { action: 'decider', id, decision: 'approuver' | 'refuser', motif } (réservée à la RH et à Info : jeton Firebase Auth exigé)
+//
+// Suivi d'une demande : à l'envoi, l'appareil reçoit un code secret (« suivi ») dont seule l'empreinte est gardée, dans
+// `demandes_acces_secret`. À la validation, l'appareil abonné reçoit une notification (clés VAPID_PUBLIC / VAPID_PRIVATE, celles de send-push).
 //
 // Règles :
 //   - le mot de passe est haché (PBKDF2 salé) dès la réception ; le hash va dans `demandes_acces_secret`, jamais lisible par la RH ;
@@ -13,6 +18,7 @@
 //   - le rôle Info n'est jamais attribuable ici ;
 //   - limite de 5 demandes par adresse et par heure, champ piège « site » contre les robots.
 import { webcrypto } from 'node:crypto'
+import webpush from 'web-push'
 import { initializeApp, cert, getApps } from 'firebase-admin/app'
 import { getDatabase } from 'firebase-admin/database'
 import { getAuth } from 'firebase-admin/auth'
@@ -22,6 +28,62 @@ const PBKDF2_ITER = 100000
 const ROLES_DECIDEURS = ['rh', 'info'] // qui peut approuver ou refuser
 const MODULES_PAR_DEFAUT = ['taches']  // accès d'un nouveau compte
 const MAX_PAR_HEURE = 5
+// Services de notification des navigateurs : le serveur n'envoie nulle part ailleurs (l'adresse vient d'un visiteur anonyme).
+const SERVICES_PUSH = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/
+function abonnementValide(a) {
+  try {
+    const url = new URL(a.endpoint)
+    if (url.protocol !== 'https:' || url.port || !SERVICES_PUSH.test(url.hostname) || a.endpoint.length > 1000) return null
+    const { p256dh, auth } = a.keys || {}
+    if (![p256dh, auth].every((v) => typeof v === 'string' && v.length > 10 && v.length < 200)) return null
+    return { endpoint: a.endpoint, keys: { p256dh, auth } }
+  } catch { return null }
+}
+
+// La demande n'est consultable qu'avec son code de suivi, remis au seul appareil qui l'a envoyée.
+async function demandeDuSuivi(body) {
+  const id = texte(body.id, 40)
+  const suivi = texte(body.suivi, 80)
+  if (!/^[-_A-Za-z0-9]{6,40}$/.test(id) || suivi.length < 20) return null
+  const secret = (await getDatabase().ref(`tp/demandes_acces_secret/${id}`).once('value')).val()
+  if (!secret?.suivi || secret.suivi !== (await sha256Hex(suivi))) return null
+  return { id, secret }
+}
+
+async function statut(body) {
+  const trouve = await demandeDuSuivi(body)
+  const demande = trouve && (await getDatabase().ref(`tp/demandes_acces/${trouve.id}`).once('value')).val()
+  if (!demande) return reponse(200, { ok: false, error: 'inconnue' })
+  return reponse(200, { ok: true, statut: demande.statut, login: demande.login, prenom: demande.prenom || demande.nom })
+}
+
+async function abonner(body) {
+  const trouve = await demandeDuSuivi(body)
+  const abonnement = abonnementValide(body.abonnement)
+  // `salt` n'est présent que tant que la demande attend sa décision.
+  if (!trouve?.secret.salt || !abonnement) return reponse(200, { ok: false, error: 'Abonnement impossible pour cette demande.' })
+  await getDatabase().ref(`tp/demandes_acces_secret/${trouve.id}/push`).set(abonnement)
+  return reponse(200, { ok: true })
+}
+
+// Notification sur l'appareil qui a fait la demande. Un échec n'annule jamais la validation.
+async function prevenirAppareil(abonnement, demande) {
+  const { VAPID_PUBLIC, VAPID_PRIVATE } = process.env
+  if (!abonnement || !VAPID_PUBLIC || !VAPID_PRIVATE) return false
+  try {
+    webpush.setVapidDetails('mailto:latermitiere2021@gmail.com', VAPID_PUBLIC, VAPID_PRIVATE)
+    await webpush.sendNotification(abonnement, JSON.stringify({
+      title: 'LA TERMITIÈRE : votre demande est acceptée',
+      body: `Bonjour ${demande.prenom || demande.nom}, connectez-vous avec l'identifiant « ${demande.login} » et le mot de passe que vous avez choisis.`,
+      url: '/', type: 'success', tag: 'demande-acces'
+    }), { TTL: 3 * 86400, urgency: 'high', timeout: 5000 })
+    return true
+  } catch (e) {
+    console.warn('[acces] notification non envoyée :', e?.statusCode || e?.message)
+    return false
+  }
+}
+
 function ensureAdmin() {
   if (getApps().length) return true
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT
@@ -98,7 +160,8 @@ async function soumettre(event, body) {
   const passHash = await pbkdf2(pass, salt)
   const ref = db.ref('tp/demandes_acces').push()
   await ref.set({ nom, nomFamille, prenom, login, telephone, poste, note, statut: 'en_attente', creeLe: maintenant, createdAt: maintenant })
-  await db.ref(`tp/demandes_acces_secret/${ref.key}`).set({ salt, passHash })
+  const suivi = bytesToHex(webcrypto.getRandomValues(new Uint8Array(24)))
+  await db.ref(`tp/demandes_acces_secret/${ref.key}`).set({ salt, passHash, suivi: await sha256Hex(suivi) })
   await refLimite.set({ debut: frais.debut, n: frais.n + 1 })
 
   // Alerte dans la cloche de la RH, qui valide (même forme que src/core/notify.js). Info voit les demandes sans être dans le circuit.
@@ -110,7 +173,7 @@ async function soumettre(event, body) {
     })
   } catch (e) { console.warn('[acces] notification non créée :', e?.message) }
 
-  return reponse(200, { ok: true })
+  return reponse(200, { ok: true, id: ref.key, suivi })
 }
 
 async function decider(event, body) {
@@ -149,7 +212,8 @@ async function decider(event, body) {
     const motif = texte(body.motif, 300)
     if (motif.length < 3) return reponse(200, { ok: false, error: 'Justifiez le refus : le motif est obligatoire.' })
     await refDemande.update({ statut: 'refusee', motif, ...decideur })
-    await db.ref(`tp/demandes_acces_secret/${id}`).remove()
+    const code = (await db.ref(`tp/demandes_acces_secret/${id}/suivi`).once('value')).val()
+    await db.ref(`tp/demandes_acces_secret/${id}`).set(code ? { suivi: code } : null)
     await informerRh("⛔ Demande d'accès refusée", `${demande.nom} (${demande.login}) : refusée par ${decideur.decidePar}. Motif : ${motif}`)
     return reponse(200, { ok: true })
   }
@@ -169,7 +233,8 @@ async function decider(event, body) {
     bienvenue: true // message de bienvenue affiché à la première connexion (puis effacé par la personne elle-même)
   })
   await refDemande.update({ statut: 'approuvee', uidCree: cle, ...decideur })
-  await db.ref(`tp/demandes_acces_secret/${id}`).remove()
+  await db.ref(`tp/demandes_acces_secret/${id}`).set(secret.suivi ? { suivi: secret.suivi } : null)
+  const prevenu = await prevenirAppareil(secret.push, demande)
   // Message de bienvenue dans la cloche du nouveau compte, et la RH informée.
   try {
     await db.ref('tp/notifications').push().set({
@@ -178,12 +243,12 @@ async function decider(event, body) {
       module: '', forRoles: [], forUsers: [cle], excludeUid: null, link: '/taches', readBy: {}, createdAt: maintenant
     })
   } catch (e) { console.warn('[acces] bienvenue non créée :', e?.message) }
-  await informerRh("✅ Demande d'accès validée", `${demande.nom} (${demande.login}) : compte créé par ${decideur.decidePar}, accès à E-TACHES.`)
+  await informerRh("✅ Demande d'accès validée", `${demande.nom} (${demande.login}) : compte créé par ${decideur.decidePar}, accès à E-TACHES.${prevenu ? ' La personne a reçu une notification.' : ''}`)
   await db.ref('tp/audit_global').push().set({
     userId: uid, userNom: moi.nom || '', userRole: moi.role, module: 'portail', action: 'USER_CREATE',
     details: `${demande.login} : agent (demande d'accès approuvée)`, meta: null, timestamp: maintenant, createdAt: maintenant
   })
-  return reponse(200, { ok: true })
+  return reponse(200, { ok: true, prevenu })
 }
 
 export async function handler(event) {
@@ -193,6 +258,8 @@ export async function handler(event) {
   try { body = JSON.parse(event.body || '{}') } catch { return reponse(400, { ok: false, error: 'JSON invalide' }) }
   try {
     if (body.action === 'soumettre') return await soumettre(event, body)
+    if (body.action === 'statut') return await statut(body)
+    if (body.action === 'abonner') return await abonner(body)
     if (body.action === 'decider') return await decider(event, body)
     return reponse(400, { ok: false, error: 'Action inconnue' })
   } catch (e) {

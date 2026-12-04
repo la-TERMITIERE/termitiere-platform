@@ -48,7 +48,7 @@ export const DEFAULT_USERS = [
   { login: 'admin', pass: 'Admin-Termitiere-2026!', nom: 'Administrateur', role: 'admin', modules: ALL_MODULES, secteur: 'Direction', actif: true },
   { login: 'gerant', pass: 'Gerant-2026!', nom: 'Gérant', role: 'gerant', modules: ['agro', 'logistique', 'evenementiel', 'foncier'], secteur: 'Gérance', actif: true },
   { login: 'controleur', pass: 'Controleur-2026!', nom: 'Contrôleur', role: 'controleur', modules: ['agro', 'logistique', 'evenementiel', 'foncier'], secteur: 'Contrôle', actif: true },
-  { login: 'agent', pass: 'Agent-Elevage-2026!', nom: 'Agent Edah Josué', role: 'agent', modules: ['agro'], secteur: 'Élevage', actif: true },
+  { login: 'agent', pass: 'Agent-Elevage-2026!', nom: 'Agent Dossou Mireille', role: 'agent', modules: ['agro'], secteur: 'Élevage', actif: true },
   { login: 'agent_log', pass: 'Agent-Log-2026!', nom: 'Agent Logistique', role: 'agent', modules: ['logistique'], secteur: 'Transport', actif: true },
   { login: 'agent_briq', pass: 'Agent-Briq-2026!', nom: 'Agent Briqueterie', role: 'agent', modules: ['evenementiel'], secteur: 'Briqueterie', actif: true },
   { login: 'agent_foncier', pass: 'Agent-Foncier-2026!', nom: 'Agent Foncier', role: 'agent', modules: ['foncier'], secteur: 'Foncier', actif: true }

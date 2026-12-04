@@ -19,7 +19,7 @@ import { notify } from '../../core/notify'
 import { todayStr, genId, formatDateShort, formatMoney } from '../../utils/formatters'
 import { glassModalProps, COULEUR_MODULE } from '../../utils/color'
 import { GROUPES_AGE, STATUTS_ENFANT, PROGRAMMES_ENFANT, GROUPES_PAR_PROGRAMME, programmeDuGroupe, TYPES_ABONNEMENT } from './data'
-import { calcAge, groupeRecommande, groupeDepuisAgeTexte, tarifSuggere, aImpayes, dateFinCourtSejour, joursAvantFinCourtSejour } from './logic'
+import { calcAge, groupeRecommande, groupeDepuisAgeTexte, tarifSuggere, aImpayes, dateFinCourtSejour, joursAvantFinCourtSejour, peutSupprimerGarderie } from './logic'
 import { useGarderieStore } from './store/garderieStore'
 import { toggleScolariteClass } from './pastilles'
 import ModePaiementBoutons from './ModePaiementBoutons'
@@ -65,6 +65,7 @@ const emptyPaiementInscription = () => ({
 
 export default function Enfants() {
   const { user, role } = useAuth()
+  const peutSupprimer = peutSupprimerGarderie(user, role)
   const lectureSeule = role === 'tata' || role === 'superviseur' || role === 'partenaire'
   const { data: enfants }     = useCollection('garderie_enfants')
   const { data: parents }     = useCollection('garderie_parents')
@@ -125,7 +126,7 @@ export default function Enfants() {
       // Échec réel : on démasque et on prévient, au lieu de prétendre que la
       // suppression a marché alors que l'enfant est toujours en base.
       unmarkEnfantDeleted(target.id)
-      toast.error(`Échec de la suppression de ${target.prenom} ${target.nom} : réessayez.`)
+      if (err?.code !== 'SUPPRESSION_ANNULEE') toast.error(`Échec de la suppression de ${target.prenom} ${target.nom} : réessayez.`)
     } finally {
       setDeleting(false)
     }
@@ -482,8 +483,8 @@ export default function Enfants() {
       await removeItem('garderie_journaliers', target.id)
       audit('garderie', 'JOURNALIER_DELETE', `${target.prenom} ${target.nom}`)
       toast.success(`${target.prenom} ${target.nom} supprimé(e) ✓`)
-    } catch {
-      toast.error('Erreur lors de la suppression')
+    } catch (err) {
+      if (err?.code !== 'SUPPRESSION_ANNULEE') toast.error('Erreur lors de la suppression')
     } finally {
       setJoDeleting(false)
     }
@@ -731,8 +732,10 @@ export default function Enfants() {
                       <div className="flex gap-1">
                         <button onClick={() => setJoModal({ data: { ...emptyJournalier(), ...j }, isNew: false, id: j.id })}
                           className="rounded p-1 text-orange-600 hover:bg-orange-50"><FilePen size={14} /></button>
-                        <button onClick={() => setJoDelete(j)}
-                          className="rounded p-1 text-red-500 hover:bg-red-50"><Trash2 size={14} /></button>
+                        {peutSupprimer && (
+                          <button title="Supprimer" onClick={() => setJoDelete(j)}
+                            className="rounded p-1 text-red-500 hover:bg-red-50"><Trash2 size={14} /></button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -752,7 +755,7 @@ export default function Enfants() {
           suppression ratée. L'inclure ici faisait effacer définitivement, d'un
           simple clic sur « Nettoyer », des enfants parfaitement légitimes avec
           tout leur historique (présences, paiements). */}
-      {enfants.filter((e) => e.statut === 'supprime' && !deletedEnfantIds.has(e.id)).length > 0 && (
+      {peutSupprimer && enfants.filter((e) => e.statut === 'supprime' && !deletedEnfantIds.has(e.id)).length > 0 && (
         <div className="rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800 flex items-center justify-between">
           <p>⚠️ {enfants.filter((e) => e.statut === 'supprime').length} enfant(s) en suppression incomplète : masqués mais encore présents en base.</p>
           <button
@@ -844,7 +847,7 @@ export default function Enfants() {
                           <button onClick={() => ouvrirBascule(e)} title="Basculer en maternelle" className="rounded p-1 text-green-600 hover:bg-green-50"><GraduationCap size={14} /></button>
                         )}
                         <button onClick={() => openEdit(e)} title="Modifier la fiche" className="rounded p-1 text-orange-600 hover:bg-orange-50"><FilePen size={14} /></button>
-                        <button onClick={() => setToDelete(e)} title="Supprimer" className="rounded p-1 text-red-500 hover:bg-red-50"><Trash2 size={14} /></button>
+                        {peutSupprimer && <button onClick={() => setToDelete(e)} title="Supprimer" className="rounded p-1 text-red-500 hover:bg-red-50"><Trash2 size={14} /></button>}
                       </>
                     )}
                   </div>

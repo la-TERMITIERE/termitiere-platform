@@ -19,7 +19,7 @@ import { formatDateTime } from '../../utils/formatters'
 import { FULL_ACCESS_ROLES } from '../../core/roles'
 import { TYPES_PROJET } from './data'
 import { SECTEURS } from '../depense/data'
-import { SECTEURS_PROJET } from './logic'
+import { SECTEURS_PROJET, peutSupprimerEgpro } from './logic'
 import { marquerVoletVu } from './vues'
 
 const STATUTS = {
@@ -93,7 +93,7 @@ export default function Propositions() {
   }
 
   const handleDelete = async (p) => {
-    if (!peutGerer(p)) return
+    if (!peutGerer(p) || !peutSupprimerEgpro(role)) return
     if (!window.confirm(`Supprimer la proposition « ${p.titre} » ?`)) return
     await removeItem('projet_propositions', p.id)
     await audit('projet', 'proposition_supprimee', p.titre)
@@ -192,8 +192,8 @@ export default function Propositions() {
 
                 {peutGerer(p) && (
                   <div className="flex justify-end gap-2 pt-1">
-                    <button onClick={() => openEdit(p)} className="rounded-lg border border-teal-200 bg-teal-50 p-1.5 text-teal-600 transition-colors hover:border-teal-300 hover:bg-teal-100"><Pencil size={14} /></button>
-                    <button onClick={() => handleDelete(p)} className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 transition-colors hover:border-red-300 hover:bg-red-100"><Trash2 size={14} /></button>
+                    <button onClick={() => openEdit(p)} className="pj-ico pj-teal"><Pencil size={14} /></button>
+                    {peutSupprimerEgpro(role) && <button onClick={() => handleDelete(p)} className="pj-ico pj-rouge"><Trash2 size={14} /></button>}
                   </div>
                 )}
               </Card>

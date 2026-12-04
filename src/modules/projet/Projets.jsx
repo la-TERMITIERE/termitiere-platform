@@ -1,6 +1,8 @@
-import { useState, useMemo, useRef, useEffect } from 'react'
-import { useLocation, useNavigate, Link } from 'react-router-dom'
-import { Plus, Pencil, Trash2, Play, CheckCircle2, FileDown, Loader2, ArrowLeft } from 'lucide-react'
+import { useState, useMemo, useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Plus, Pencil, Trash2, Play, FileDown, Loader2 } from 'lucide-react'
+import CarteProjet from './CarteProjet'
+import BoutonTerminer from './BoutonTerminer'
 import Card from '../../shared/ui/Card'
 import Badge from '../../shared/ui/Badge'
 import Button from '../../shared/ui/Button'
@@ -10,13 +12,17 @@ import ProjetFormModal from './ProjetFormModal'
 import { useCollection } from '../../hooks/useFirestore'
 import { setItem, removeItem, updateItem, addItem } from '../../core/db'
 import { STATUTS_PROJET, TYPES_PROJET, PRIORITES, uniteSuperficie } from './data'
-import { avancementProjet, projetsVisibles, secteurEffectif, SECTEURS_PROJET } from './logic'
+import { avancementProjet, projetsVisibles, secteurEffectif, secteursAExplorer, totalDepensesParProjet, toutesDepensesProjet, peutSupprimerEgpro, champsRechercheProjet } from './logic'
+import ChampRecherche, { correspond } from '../../shared/ui/ChampRecherche'
+import BasculeVue from './BasculeVue'
 import { formatDateShort, formatMoney, formatDateTime, genId, todayStr } from '../../utils/formatters'
 import { audit } from '../../core/audit'
 import { notify } from '../../core/notify'
 import { useAuthStore } from '../../core/auth'
 import { genererRapportProjetPDF } from './rapportPdf'
 import { marquerVoletVu } from './vues'
+import useContenuProjet from './useContenuProjet'
+import { toast } from '../../core/notifications'
 
 const RUBRIQUES_DOC = [
   { id: 'cahier_charges', label: 'Cahier des charges' },
@@ -27,19 +33,17 @@ const RUBRIQUES_DOC = [
   { id: 'autre',          label: 'Autre'               }
 ]
 
-// Couleur d'accent (barre latérale de la carte) selon le statut du projet.
-const STATUT_ACCENT = { planification: '#3b82f6', en_cours: '#f59e0b', en_pause: '#94a3b8', termine: '#16a34a', annule: '#dc2626' }
-// Emoji illustrant le type de projet.
-const TYPE_EMOJI = { construction: '🏗️', amenagement: '🌳', informatique: '💻', agricole: '🌱', elevage: '🐄', commercial: '📈', evenementiel: '🎪', autre: '📦' }
 export default function Projets() {
   const { data: projetsTous }  = useCollection('projets')
   const { data: taches }       = useCollection('projet_taches')
   const { data: depenses }     = useCollection('projet_depenses')
   const { data: commentaires } = useCollection('projet_commentaires')
+  const { data: depenseDepensesTous } = useCollection('depense_depenses')
   const { data: versementsClientTous } = useCollection('projet_versements_client')
   const { data: users }        = useCollection('users')
   const { data: notificationsTous } = useCollection('notifications')
   const [generatingPdf, setGeneratingPdf] = useState(null)
+  const refusSuppression = useContenuProjet()
   const { user, role }    = useAuthStore()
   // Seuls le superviseur et le partenaire sont en lecture seule stricte. La secrétaire
   // et l'agent ont un accès complet aux projets (créer, modifier, Démarrer/Terminer) —
@@ -47,15 +51,11 @@ export default function Projets() {
   const lectureSeule      = ['superviseur', 'partenaire'].includes(role)
   const sansActionsDecision = ['superviseur', 'partenaire'].includes(role)
   // Le chef de projet et le superviseur créent/modifient/suivent les projets, mais ne les suppriment pas.
-  const peutSupprimer = !['secretaire', 'agent', 'chef_projet', 'superviseur', 'partenaire'].includes(role)
+  const peutSupprimer = peutSupprimerEgpro(role)
   const projets = useMemo(() => projetsVisibles(projetsTous, user, role), [projetsTous, user, role])
 
   // Total dépensé par projet — recalculé en temps réel à chaque dépense saisie.
-  const depenseParProjet = useMemo(() => {
-    const map = {}
-    depenses.forEach((d) => { if (d.projetId) map[d.projetId] = (map[d.projetId] || 0) + (Number(d.montant) || 0) })
-    return map
-  }, [depenses])
+  const depenseParProjet = useMemo(() => totalDepensesParProjet(depenses, depenseDepensesTous), [depenses, depenseDepensesTous])
 
   // Total reçu du client par projet — versements enregistrés dans la fiche du projet.
   const recuParProjet = useMemo(() => {
@@ -70,8 +70,8 @@ export default function Projets() {
   const [editingProjet, setEditingProjet] = useState(null)
   const [secteurIdDefaut, setSecteurIdDefaut] = useState('')
   const [search, setSearch]         = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
-  const searchRef = useRef(null)
+  // Les projets restent masqués tant qu'on n'a rien cherché ni demandé à tout voir.
+  const [toutAfficher, setToutAfficher] = useState(false)
   const [filtreStatut, setFiltreStatut] = useState('')
   const [filtreResponsable, setFiltreResponsable] = useState('')
   const [filtreSecteur, setFiltreSecteur] = useState('')
@@ -170,6 +170,7 @@ export default function Projets() {
   }
 
   const supprimerVersementClient = async (v) => {
+    if (!peutSupprimer) return
     if (!window.confirm(`Supprimer ce versement de ${formatMoney(v.montant)} ?`)) return
     await removeItem('projet_versements_client', v.id)
     await audit('projet', 'projet_versement_client_supprime', `${formatMoney(v.montant)} : ${v.id}`)
@@ -177,19 +178,7 @@ export default function Projets() {
 
   const nomConnecte = user?.nom || user?.login || ''
 
-  // Suggestions de recherche — liste des projets déjà inscrits correspondant à la saisie.
-  const searchSuggestions = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return projets
-      .filter((p) => !q || p.nom?.toLowerCase().includes(q) || p.num?.toLowerCase().includes(q))
-      .slice(0, 8)
-  }, [projets, search])
-
-  useEffect(() => {
-    const handler = (e) => { if (searchRef.current && !searchRef.current.contains(e.target)) setSearchOpen(false) }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
+  const demande = toutAfficher || !!(search.trim() || filtreStatut || filtreResponsable || filtreSecteur || mesProjets)
 
   // Chefs de projet distincts — pour le filtre "Chef de projet".
   const chefsDeProjet = useMemo(() =>
@@ -197,7 +186,7 @@ export default function Projets() {
   [projets])
 
   const liste = useMemo(() => projets
-      .filter((p) => (!search || p.nom?.toLowerCase().includes(search.toLowerCase()) || p.num?.includes(search)))
+      .filter((p) => correspond(search, ...champsRechercheProjet(p)))
       .filter((p) => !filtreStatut || p.statut === filtreStatut)
       .filter((p) => !filtreResponsable || p.responsable === filtreResponsable)
       .filter((p) => !filtreSecteur || secteurEffectif(p)?.id === filtreSecteur)
@@ -213,6 +202,8 @@ export default function Projets() {
 
   const handleDelete = async (p) => {
     if (!peutSupprimer) return
+    const refus = refusSuppression(p)
+    if (refus) { toast.error(refus); return }
     if (!window.confirm(`Supprimer le projet "${p.nom}" ?`)) return
     await removeItem('projets', p.id)
     // Les notifications d'alerte (projet terminé, en retard, budget dépassé…) référencent
@@ -223,14 +214,9 @@ export default function Projets() {
   }
 
   const demarrer = async (p) => {
+    if (!window.confirm(`Démarrer "${p.nom}" maintenant ?`)) return
     await setItem('projets', p.id, { ...p, statut: 'en_cours', dateDebut: p.dateDebut || Date.now(), updatedAt: Date.now() })
     await audit('projet', 'projet_modifie', `${p.nom} : démarré`)
-  }
-
-  const terminer = async (p) => {
-    if (!window.confirm(`Marquer "${p.nom}" comme terminé ?`)) return
-    await setItem('projets', p.id, { ...p, statut: 'termine', updatedAt: Date.now() })
-    await audit('projet', 'projet_modifie', `${p.nom} : terminé`)
   }
 
   // ── Documents & commentaires du projet (directement depuis la fiche) ───────
@@ -275,7 +261,7 @@ export default function Projets() {
   const telechargerPDF = async (p) => {
     setGeneratingPdf(p.id)
     try {
-      await genererRapportProjetPDF(p, taches, depenses, commentaires)
+      await genererRapportProjetPDF(p, taches, toutesDepensesProjet(depenses, depenseDepensesTous), commentaires)
       await audit('projet', 'rapport_pdf_genere', p.nom)
     } catch (e) {
       console.error(e)
@@ -287,35 +273,10 @@ export default function Projets() {
 
   return (
     <div className="space-y-4">
-      <Link to="/projet/projets" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
-        <ArrowLeft size={14} /> Explorer par secteur
-      </Link>
+      <BasculeVue vue="liste" />
       <div className="flex flex-wrap items-center gap-2">
-        <div ref={searchRef} className="relative flex-1 min-w-[200px]">
-          <input
-            className="w-full rounded-xl border border-gray-200 bg-white/70 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
-            placeholder="Rechercher un projet…"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setSearchOpen(true) }}
-            onFocus={() => setSearchOpen(true)}
-          />
-          {searchOpen && searchSuggestions.length > 0 && (
-            <div className="absolute z-50 mt-1 w-full rounded-xl border border-gray-200 bg-white shadow-lg">
-              <ul className="max-h-64 overflow-y-auto py-1">
-                {searchSuggestions.map((p) => (
-                  <li key={p.id}
-                    className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 hover:bg-teal-50"
-                    onMouseDown={(e) => { e.preventDefault(); setSearch(p.nom); setSearchOpen(false) }}>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-gray-700">{p.nom}</p>
-                      <p className="font-mono text-[10px] text-gray-400">{p.num}</p>
-                    </div>
-                    <Badge tone={STATUTS_PROJET[p.statut]?.tone}>{STATUTS_PROJET[p.statut]?.label}</Badge>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+        <div className="min-w-[200px] flex-1">
+          <ChampRecherche value={search} onChange={setSearch} placeholder="Rechercher : nom, numéro, client, responsable, lieu…" />
         </div>
         <select
           className="rounded-xl border border-gray-200 bg-white/70 px-3 py-2 text-sm focus:outline-none"
@@ -338,26 +299,27 @@ export default function Projets() {
           value={filtreSecteur} onChange={(e) => setFiltreSecteur(e.target.value)}
         >
           <option value="">Tous les secteurs</option>
-          {SECTEURS_PROJET.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          {secteursAExplorer(projets).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
         {nomConnecte && (
           <button
             onClick={() => setMesProjets((v) => !v)}
-            className={`rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
-              mesProjets
-                ? 'border-teal-500 bg-teal-50 text-teal-700'
-                : 'border-gray-200 bg-white/70 text-gray-500 hover:border-teal-300 hover:text-teal-600'
-            }`}
+            data-actif={mesProjets}
+            className="puce-verre pj-puce rounded-xl px-3.5 py-2 text-sm font-bold"
           >
             Mes projets
           </button>
         )}
+        <button type="button" onClick={() => setToutAfficher((v) => !v)} data-actif={toutAfficher}
+          aria-pressed={toutAfficher} className="puce-verre pj-puce rounded-xl px-3.5 py-2 text-sm font-bold">
+          {toutAfficher ? 'Masquer' : 'Afficher tous'}
+        </button>
         {!lectureSeule && (
           <Button onClick={openCreate} size="sm"><Plus size={14} className="mr-1" />Nouveau projet</Button>
         )}
       </div>
 
-      {liste.length > 0 && (
+      {demande && liste.length > 0 && (
         <div className="flex items-center gap-2 rounded-2xl border border-teal-200/60 bg-teal-50/60 px-4 py-2.5 shadow-[0_16px_36px_-16px_rgba(26,26,26,0.14)] backdrop-blur-xl backdrop-saturate-150">
           <span className="text-lg">💡</span>
           <p className="text-sm font-semibold text-teal-800">
@@ -366,129 +328,32 @@ export default function Projets() {
         </div>
       )}
 
-      {!liste.length ? (
+      {!demande ? (
+        <Card><p className="py-10 text-center text-sm text-gray-400">Recherchez un projet, ou cliquez sur « Afficher tous ».</p></Card>
+      ) : !liste.length ? (
         <Card><p className="py-10 text-center text-sm text-gray-400">Aucun projet trouvé.</p></Card>
       ) : (
-        <div className="space-y-2">
-          {liste.map((p) => {
-            const tachesDuProjet = taches.filter((t) => t.projetId === p.id)
-            const depense    = depenseParProjet[p.id] || 0
-            const budget     = Number(p.budget) || 0
-            const reste      = budget - depense
-            const pctBudget  = budget > 0 ? Math.round((depense / budget) * 100) : 0
-            const superficie = Number(p.superficie) || 0
-            const coutParUnite = (p.type === 'agricole' && superficie > 0 && depense > 0) ? depense / superficie : null
-            // Avancement basé sur les tâches ; sans tâche, on retombe sur le taux de consommation du budget.
-            const pct = avancementProjet(tachesDuProjet, { ...p, depenses: depense })
-            const statutAccent = STATUT_ACCENT[p.statut] || '#94a3b8'
-            const tachesTerminees = tachesDuProjet.filter((t) => t.statut === 'terminee').length
-            return (
-              <Card key={p.id} onClick={() => setDetail(p)}
-                className="group cursor-pointer border-l-4 !p-0 shadow-[0_1px_3px_rgba(0,0,0,0.04)] ring-1 ring-gray-100 transition-shadow hover:shadow-[0_10px_28px_-10px_rgba(13,148,136,0.25)] hover:ring-teal-200"
-                style={{ borderLeftColor: statutAccent }}>
-                <div className="flex items-start justify-between gap-3 p-4">
-                  <div className="min-w-0 flex-1">
-                    {/* En-tête : icône type + nom + badges */}
-                    <div className="flex items-start gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl shadow-sm" style={{ background: statutAccent + '18' }}>
-                        {TYPE_EMOJI[p.type] || '📦'}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <h3 className="truncate text-lg font-bold text-gray-800">{p.nom}</h3>
-                          <Badge tone={STATUTS_PROJET[p.statut]?.tone}>{STATUTS_PROJET[p.statut]?.label}</Badge>
-                          <Badge tone={PRIORITES[p.priorite]?.tone}>{PRIORITES[p.priorite]?.label}</Badge>
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-gray-500">
-                          <span className="font-mono">{p.num}</span>
-                          <span>· {TYPES_PROJET.find((t) => t.id === p.type)?.label || p.type}</span>
-                          {p.lieu && <span>· 📍 {p.lieu}</span>}
-                          {secteurEffectif(p) && (
-                            <span className="flex items-center gap-1">
-                              · <span className="h-2 w-2 rounded-full" style={{ background: secteurEffectif(p).color }} />
-                              {secteurEffectif(p).label}
-                            </span>
-                          )}
-                        </div>
-                        {p.description && <p className="mt-1 line-clamp-2 text-sm text-gray-500">{p.description}</p>}
-                      </div>
-                    </div>
-
-                    {/* Méta : responsable, dates, superficie */}
-                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                      {p.pourClient !== false
-                        ? (p.clientNom
-                            ? <span className="rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-700">🧑‍💼 Client : {p.clientNom}</span>
-                            : <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-700">⚠ Client à préciser</span>)
-                        : <span className="rounded-full bg-teal-50 px-2 py-0.5 font-medium text-teal-700">🏢 {p.usageInterne ? `Entreprise : ${p.usageInterne}` : 'Projet entreprise'}</span>}
-                      {p.responsable && <span className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-600">👤 {p.responsable}</span>}
-                      {p.dateDebut && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-500">📅 {formatDateShort(p.dateDebut)}{!p.dureeIndeterminee && p.dateFin ? ` → ${formatDateShort(p.dateFin)}` : ''}</span>}
-                      {p.dureeIndeterminee && <span className="rounded-full bg-gray-100 px-2 py-0.5 italic text-gray-400">Durée indéterminée</span>}
-                      {p.type === 'agricole' && superficie > 0 && (
-                        <span className="rounded-full bg-green-50 px-2 py-0.5 font-medium text-green-700">🌱 {superficie} {uniteSuperficie(p.superficieUnite)}</span>
-                      )}
-                    </div>
-
-                    {/* Suivi budgétaire — le reste diminue à chaque dépense */}
-                    {budget > 0 && (
-                      <div className="mt-2.5 rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
-                          <span className="text-gray-500">Budget <b className="text-gray-700">{formatMoney(budget)}</b></span>
-                          <span className="text-gray-500">Dépensé <b className="text-amber-600">{formatMoney(depense)}</b></span>
-                          <span className="text-gray-500">Reste <b className={reste < 0 ? 'text-red-600' : 'text-green-600'}>{formatMoney(reste)}</b></span>
-                        </div>
-                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-200/70">
-                          <div className={`h-2 rounded-full transition-all ${reste <= 0 ? 'bg-red-500' : pctBudget >= 80 ? 'bg-amber-500' : 'bg-teal-500'}`}
-                            style={{ width: `${Math.min(100, pctBudget)}%` }} />
-                        </div>
-                        {reste < 0 && (
-                          <p className="mt-1 text-xs font-bold text-red-600">⚠ Budget dépassé de {formatMoney(-reste)}</p>
-                        )}
-                        {coutParUnite !== null && (
-                          <p className="mt-1 text-xs font-semibold text-green-700">Coût par {uniteSuperficie(p.superficieUnite)} : {formatMoney(coutParUnite)}</p>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Avancement des tâches */}
-                    {tachesDuProjet.length > 0 && (
-                      <div className="mt-2 flex items-center gap-2">
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100">
-                          <div className="h-2 rounded-full bg-gradient-to-r from-teal-400 to-teal-600 transition-all" style={{ width: `${pct}%` }} />
-                        </div>
-                        <span className="whitespace-nowrap text-xs font-bold text-gray-500">
-                          {pct}% · {tachesTerminees}/{tachesDuProjet.length} tâches
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  {!lectureSeule && (
-                  <div className="flex shrink-0 flex-col items-end gap-1" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex gap-1">
-                      <button onClick={() => openEdit(p)} className="rounded-lg border border-teal-200 bg-teal-50 p-1 text-teal-600 transition-colors hover:border-teal-300 hover:bg-teal-100"><Pencil size={15} /></button>
-                      {peutSupprimer && (
-                        <button onClick={() => handleDelete(p)} className="rounded-lg border border-red-200 bg-red-50 p-1 text-red-600 transition-colors hover:border-red-300 hover:bg-red-100"><Trash2 size={15} /></button>
-                      )}
-                    </div>
-                    {!sansActionsDecision && p.statut === 'planification' && (
-                      <button onClick={() => demarrer(p)}
-                        title="Démarrer maintenant, avant la date de début prévue (sinon le projet démarre automatiquement à cette date)"
-                        className="mt-1 flex items-center gap-1 rounded-full bg-teal-500 px-3 py-1 text-xs font-bold text-white hover:bg-teal-600 transition-colors">
-                        <Play size={11} />Démarrer maintenant
-                      </button>
-                    )}
-                    {!sansActionsDecision && p.statut === 'en_cours' && (
-                      <button onClick={() => terminer(p)}
-                        className="mt-1 flex items-center gap-1 rounded-full bg-green-500 px-3 py-1 text-xs font-bold text-white hover:bg-green-600 transition-colors">
-                        <CheckCircle2 size={11} />Terminer
-                      </button>
-                    )}
-                  </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {liste.map((p) => (
+            <CarteProjet key={p.id} projet={p} onOuvrir={() => setDetail(p)}
+              color={secteurEffectif(p)?.color || '#94a3b8'} secteur={secteurEffectif(p)?.label}
+              alerte={p.pourClient !== false && !p.clientNom ? 'Client à préciser' : ''}
+              taches={taches.filter((t) => t.projetId === p.id)}
+              depense={depenseParProjet[p.id] || 0} voirBudget={role !== 'agent'}
+              actions={!lectureSeule && (
+                <>
+                  <button onClick={() => openEdit(p)} title="Modifier" aria-label="Modifier" className="pj-ico pj-teal"><Pencil size={15} /></button>
+                  {!sansActionsDecision && p.statut === 'planification' && (
+                    <button onClick={() => demarrer(p)} aria-label="Démarrer maintenant"
+                      title="Démarrer maintenant, avant la date de début prévue (sinon le projet démarre automatiquement à cette date)"
+                      className="pj-ico pj-violet"><Play size={15} /></button>
                   )}
-                </div>
-              </Card>
-            )
-          })}
+                  {peutSupprimer && (
+                    <button onClick={() => handleDelete(p)} title="Supprimer" aria-label="Supprimer" className="pj-ico pj-rouge"><Trash2 size={15} /></button>
+                  )}
+                </>
+              )} />
+          ))}
         </div>
       )}
 
@@ -510,7 +375,7 @@ export default function Projets() {
           const pctBudget  = budget > 0 ? Math.round((depense / budget) * 100) : 0
           const superficie = Number(d.superficie) || 0
           const coutParUnite = (d.type === 'agricole' && superficie > 0 && depense > 0) ? depense / superficie : null
-          const pct = avancementProjet(tachesDuProjet, { ...d, depenses: depense })
+          const pct = avancementProjet(tachesDuProjet, d)
           const typeLabel = TYPES_PROJET.find((t) => t.id === d.type)?.label || d.type || '—'
           // Repli sur l'ancien champ « budget » pour les projets client enregistrés avant la
           // fusion des deux montants, tant qu'ils n'ont pas été réenregistrés.
@@ -538,13 +403,16 @@ export default function Projets() {
                 </div>
               </div>
 
+              <BoutonTerminer projet={d} className="ml-auto flex"
+                onFait={() => setDetail((x) => (x ? { ...x, statut: 'termine' } : x))} />
+
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div><span className="text-gray-500">Type : </span><span className="font-semibold">{typeLabel}</span></div>
                 <div>
                   <span className="text-gray-500">Secteur : </span>
                   <span className="font-semibold">
                     {secteurEffectif(d) && <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ background: secteurEffectif(d).color }} />}
-                    {secteurEffectif(d)?.label || '—'}
+                    {secteurEffectif(d)?.label || 'Sans secteur'}
                   </span>
                 </div>
                 <div>
@@ -556,6 +424,7 @@ export default function Projets() {
                     : <span className="font-semibold">{d.usageInterne || "Projet pour l'entreprise"}</span>}
                 </div>
                 <div><span className="text-gray-500">Responsable : </span><span className="font-semibold">{d.responsable || '—'}</span></div>
+                {d.lieu && <div><span className="text-gray-500">Lieu : </span><span className="font-semibold">{d.lieu}</span></div>}
                 <div><span className="text-gray-500">Début : </span><span className="font-semibold">{d.dateDebut ? formatDateShort(d.dateDebut) : '—'}</span></div>
                 <div>
                   <span className="text-gray-500">Fin prévue : </span>
@@ -590,7 +459,7 @@ export default function Projets() {
                     <p className="text-[11px] font-bold uppercase tracking-wide text-violet-700">💰 Suivi du client</p>
                     {!lectureSeule && (
                       <button onClick={() => ouvrirVersementClient(d)}
-                        className="rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-violet-700 shadow-sm transition-all duration-200 hover:bg-violet-50 hover:shadow-[0_0_14px_2px_rgba(124,58,237,0.45)]">
+                        className="pj-pilule pj-pilule--contour pj-violet">
                         + Versement reçu
                       </button>
                     )}
@@ -622,7 +491,7 @@ export default function Projets() {
                           <span className="text-gray-500">{formatDateShort(v.date)}</span>
                           {v.note && <span className="min-w-0 flex-1 truncate text-gray-500 italic">« {v.note} »</span>}
                           <span className="font-mono font-bold text-gray-700">{formatMoney(v.montant)}</span>
-                          {!lectureSeule && (
+                          {peutSupprimer && (
                             <button onClick={() => supprimerVersementClient(v)} className="text-gray-300 hover:text-red-500"><Trash2 size={13} /></button>
                           )}
                         </div>
@@ -638,7 +507,7 @@ export default function Projets() {
                   <div className="mb-2 flex items-center justify-between">
                     <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">📊 Suivi budgétaire</p>
                     <button onClick={() => ouvrirRevision(d)}
-                      className="rounded-lg border border-teal-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-700 shadow-sm transition-all duration-200 hover:bg-teal-50 hover:shadow-[0_0_14px_2px_rgba(13,148,136,0.55)]">
+                      className="pj-pilule pj-pilule--contour pj-teal">
                       Réviser le budget
                     </button>
                   </div>
@@ -696,6 +565,7 @@ export default function Projets() {
                   pieces={d.pieces || []}
                   onAdd={handleAddPiece}
                   onRemove={handleRemovePiece}
+                  noDelete={!peutSupprimer}
                   readOnly={lectureSeule}
                   rubriques={RUBRIQUES_DOC}
                   label="Documents du projet"

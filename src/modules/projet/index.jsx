@@ -3,7 +3,6 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import Dashboard from './Dashboard'
 import Projets from './Projets'
 import ProjetsExplorer from './ProjetsExplorer'
-import Taches from './Taches'
 import TachesExplorer from './TachesExplorer'
 import Btp from './Btp'
 import Planning from './Planning'
@@ -17,7 +16,6 @@ import Depenses from './Depenses'
 import Prestataires from './Prestataires'
 import Partenaires from '../../shared/partenaires/Partenaires'
 import Pilotage from './Pilotage'
-import ChargeTravail from './ChargeTravail'
 import Journal from './Journal'
 import Params from './Params'
 import { useProjetStore } from './store/projetStore'
@@ -44,7 +42,9 @@ export default function ProjetModule() {
   const init = useProjetStore((s) => s.init)
   useEffect(() => { init() }, [init])
 
+  // « projet-boutons » : habille en verre turquoise les boutons partagés du module (cf. index.css).
   return (
+    <div className="projet-boutons contents">
     <Routes>
       <Route index element={<Dashboard />} />
       <Route path="projets" element={<ProjetsExplorer />} />
@@ -53,7 +53,7 @@ export default function ProjetModule() {
       <Route path="projets/:secteurId/:projetId" element={<ProjetsExplorer />} />
       <Route path="projets/:secteurId/:projetId/:phase" element={<ProjetsExplorer />} />
       <Route path="taches" element={<TachesExplorer />} />
-      <Route path="taches/liste" element={<Taches />} />
+      <Route path="taches/liste" element={<TachesExplorer />} />
       <Route path="taches/:secteurId" element={<TachesExplorer />} />
       <Route path="taches/:secteurId/:phase" element={<TachesExplorer />} />
       <Route path="btp" element={<ProjetGuard roles={BTP_ROLES}><Btp /></ProjetGuard>} />
@@ -68,9 +68,9 @@ export default function ProjetModule() {
       <Route path="prestataires" element={<Prestataires />} />
       <Route path="partenaires"  element={<Partenaires module="projet" />} />
       <Route path="pilotage"     element={<ProjetGuard roles={PROJET_PILOTAGE_ROLES}><Pilotage /></ProjetGuard>} />
-      <Route path="charge-travail" element={<ProjetGuard roles={PROJET_PILOTAGE_ROLES}><ChargeTravail /></ProjetGuard>} />
       <Route path="journal" element={<ProjetGuard roles={ADMIN_VOLETS_ROLES}><Journal /></ProjetGuard>} />
       <Route path="params" element={<ProjetGuard roles={ADMIN_VOLETS_ROLES}><Params /></ProjetGuard>} />
     </Routes>
+    </div>
   )
 }

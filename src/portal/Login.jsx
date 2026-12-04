@@ -2,11 +2,13 @@
 // seul le DESIGN change : verre dépoli, champs en tuiles « bento », icônes légères, animations, police Book Antiqua, salutation d'accueil.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, User, Lock, Eye, EyeOff, MapPin, Phone, ArrowRight, TriangleAlert, LogIn, Sparkles, HeartHandshake, Star, Heart, Smile, Sun, Flower2, Gem, Handshake, Sprout } from 'lucide-react'
+import { Loader2, User, Lock, Eye, EyeOff, MapPin, Phone, ArrowRight, TriangleAlert, LogIn, Sparkles, HeartHandshake, Star, Heart, Smile, Sun, Flower2, Gem, Handshake, Sprout, CheckCircle2, Hourglass } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { DEFAULT_USERS } from '../core/auth'
 import { icone3D } from '../utils/color'
 import DemandeAcces from './DemandeAcces'
+import BoutonPrevenezMoi from './BoutonPrevenezMoi'
+import { lireDemande, oublierDemande, statutDemande } from '../core/acces'
 
 const ROUGE = '#BC3C31'
 const POLICE = "'Book Antiqua', 'Palatino Linotype', Palatino, 'URW Palladio L', Georgia, serif"
@@ -38,9 +40,12 @@ export default function Login() {
   const [voir, setVoir] = useState(false)
   const [accueil, setAccueil] = useState(0)
   const [demande, setDemande] = useState(false)
-  // Les personnes déjà inscrites n'ont pas à demander un accès : le bouton n'apparaît pas sur un appareil où un compte s'est déjà connecté.
+  // Sur un appareil où aucun compte ne s'est encore connecté, la page n'affiche d'abord qu'un mot de bienvenue, la question
+  // « Êtes-vous déjà sur la plateforme ? » et le bouton de demande. Les personnes déjà inscrites arrivent directement sur la connexion.
   const [dejaInscrit] = useState(() => { try { return localStorage.getItem('termitiere_compte_sur_appareil') === '1' } catch { return false } })
-  // Clic sur « Demander un accès » : une onde rouge part du point touché, le bouton s'enfonce, puis la fenêtre s'ouvre.
+  const [aUnCompte, setAUnCompte] = useState(false)
+  const formulaire = dejaInscrit || aUnCompte
+  // Clic sur « Faire une demande » : une onde rouge part du point touché, le bouton s'enfonce, puis la fenêtre s'ouvre.
   const [ondes, setOndes] = useState([])
   function cliquerAcces(e) {
     const r = e.currentTarget.getBoundingClientRect()
@@ -49,13 +54,33 @@ export default function Login() {
     setTimeout(() => setOndes((l) => l.filter((o) => o.id !== id)), 650)
     setTimeout(() => setDemande(true), 180)
   }
+  // Demande envoyée depuis cet appareil : la carte de bienvenue dit où elle en est. Relu à l'ouverture et au retour sur la page.
+  const [suivi, setSuivi] = useState(null) // { statut, login, prenom }
+  useEffect(() => {
+    if (dejaInscrit || demande) return undefined
+    let vivant = true
+    const relire = async () => {
+      if (document.visibilityState === 'hidden') return
+      if (!lireDemande()) return setSuivi(null)
+      const res = await statutDemande()
+      if (!vivant) return
+      if (res?.ok) return setSuivi(res)
+      if (res?.error === 'inconnue') { oublierDemande(); setSuivi(null) }
+    }
+    relire()
+    document.addEventListener('visibilitychange', relire)
+    const t = setInterval(relire, 60000)
+    return () => { vivant = false; clearInterval(t); document.removeEventListener('visibilitychange', relire) }
+  }, [dejaInscrit, demande])
+  const nouvelleDemande = () => { oublierDemande(); setSuivi(null); setDemande(true) }
+
   useEffect(() => { const t = setInterval(() => setAccueil((i) => (i + 1) % ACCUEILS.length), 3200); return () => clearInterval(t) }, [])
 
   const onSubmit = async (e) => {
     e.preventDefault()
     clearError()
     const ok = await login(loginId, pass)
-    if (ok) navigate('/', { replace: true })
+    if (ok) { oublierDemande(); navigate('/', { replace: true }) }
   }
 
   return (
@@ -185,7 +210,67 @@ export default function Login() {
           </div>
         </div>
 
-        <form onSubmit={onSubmit} noValidate className={`${VERRE} lg-entree rounded-[2rem] p-6`} style={{ animationDelay: '120ms' }}>
+        {!formulaire && (
+          <div className={`${VERRE} lg-entree rounded-[2rem] p-6 text-center`} style={{ animationDelay: '120ms' }}>
+            <Reflet />
+            <div className="relative">
+              <span className="lg-leger mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl" style={icone3D(ROUGE)}><HeartHandshake size={22} aria-hidden="true" /></span>
+              <h2 className="text-xl font-black text-gray-800 dark:text-gray-100">
+                <span key={accueil} className="lg-mot inline-block italic" style={{ color: ROUGE }}>{ACCUEILS[accueil]}</span> à La Termitière
+              </h2>
+              <p className="mt-1.5 text-sm text-gray-600 dark:text-gray-300">Ici, chacun est chez soi : prenez place, nous sommes heureux de vous accueillir.</p>
+
+              {suivi && (
+                <div className="mt-6 space-y-3" aria-live="polite">
+                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-3xl text-white"
+                    style={icone3D(suivi.statut === 'approuvee' ? '#059669' : suivi.statut === 'refusee' ? ROUGE : '#d97706')}>
+                    {suivi.statut === 'approuvee' ? <CheckCircle2 size={28} aria-hidden="true" /> : suivi.statut === 'refusee' ? <TriangleAlert size={26} aria-hidden="true" /> : <Hourglass size={26} aria-hidden="true" />}
+                  </span>
+                  <p className="text-lg font-black text-gray-800 dark:text-gray-100">
+                    {suivi.statut === 'approuvee' ? 'Votre demande est acceptée' : suivi.statut === 'refusee' ? "Votre demande n'a pas été retenue" : "Votre demande est en cours d'examen"}
+                  </p>
+                  <p className="text-sm text-gray-600 dark:text-gray-300">
+                    {suivi.statut === 'approuvee' ? <>{suivi.prenom}, connectez-vous avec l'identifiant <strong>{suivi.login}</strong> et le mot de passe que vous avez choisis.</>
+                      : suivi.statut === 'refusee' ? <>{suivi.prenom}, rapprochez-vous de la RH pour en connaître la raison.</>
+                        : <>{suivi.prenom}, la RH ne l'a pas encore traitée.</>}
+                  </p>
+                  {suivi.statut === 'approuvee' && (
+                    <button type="button" onClick={() => { setLoginId(suivi.login); setAUnCompte(true) }}
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/40 py-3 text-base font-extrabold text-white shadow-[0_16px_30px_-12px_rgba(5,150,105,0.8),inset_0_1px_0_rgba(255,255,255,0.5)] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/30"
+                      style={{ background: 'linear-gradient(135deg, #34d399 0%, #059669 60%, #047857 100%)' }}>
+                      <LogIn size={18} aria-hidden="true" /> Me connecter
+                    </button>
+                  )}
+                  {suivi.statut === 'en_attente' && <BoutonPrevenezMoi />}
+                  {suivi.statut === 'refusee' && (
+                    <button type="button" onClick={nouvelleDemande} className="w-full rounded-2xl border border-white/80 bg-white/60 py-3 text-sm font-extrabold text-gray-700 backdrop-blur-md hover:bg-white/90">Faire une nouvelle demande</button>
+                  )}
+                  {suivi.statut !== 'approuvee' && (
+                    <button type="button" onClick={() => setAUnCompte(true)} className="w-full rounded-2xl py-2 text-sm font-bold text-gray-500 hover:text-gray-800 dark:text-gray-400">J'ai déjà un compte</button>
+                  )}
+                </div>
+              )}
+
+              {!suivi && <>
+              <p className="mt-6 text-base font-extrabold text-gray-800 dark:text-gray-100">Êtes-vous déjà sur la plateforme ?</p>
+              <button type="button" onClick={() => setAUnCompte(true)}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-white/80 bg-white/60 py-3 text-sm font-extrabold text-gray-700 backdrop-blur-md transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#BC3C31]/30 dark:border-white/10 dark:bg-white/5 dark:text-gray-100">
+                <LogIn size={17} aria-hidden="true" /> Oui, me connecter
+              </button>
+
+              <p className="mb-2 mt-5 text-xs font-semibold text-gray-500 dark:text-gray-400">Pas encore ?</p>
+              <button type="button" onClick={cliquerAcces}
+                className="bv-clic relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl border border-white/40 py-3 text-base font-extrabold text-white shadow-[0_16px_30px_-12px_rgba(188,60,49,0.8),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_0_rgba(0,0,0,0.15)] transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#BC3C31]/30"
+                style={{ background: `linear-gradient(135deg, #d4574b 0%, ${ROUGE} 50%, #8f2a21 100%)` }}>
+                {ondes.map((o) => <span key={o.id} aria-hidden="true" className="lg-onde-acces" style={{ left: o.x, top: o.y, background: 'radial-gradient(circle, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0) 68%)' }} />)}
+                <span className="relative inline-flex items-center gap-2">Faire une demande <ArrowRight size={18} aria-hidden="true" className="lg-fleche" /></span>
+              </button>
+              </>}
+            </div>
+          </div>
+        )}
+
+        {formulaire && <form onSubmit={onSubmit} noValidate className={`${VERRE} lg-entree rounded-[2rem] p-6`} style={{ animationDelay: '120ms' }}>
           <Reflet />
           <div className="relative space-y-3">
             <div className="mb-1 flex items-center gap-3">
@@ -234,10 +319,12 @@ export default function Login() {
               </span>
             </button>
 
-            {!dejaInscrit && <button type="button" onClick={cliquerAcces} className="bv-clic relative w-full overflow-hidden rounded-2xl border border-white/80 bg-white/50 py-2.5 text-sm font-extrabold text-gray-700 backdrop-blur-md transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BC3C31]/40">
-              {ondes.map((o) => <span key={o.id} aria-hidden="true" className="lg-onde-acces" style={{ left: o.x, top: o.y }} />)}
-              <span className="relative">Pas encore de compte ? <span style={{ color: ROUGE }}>Demander un accès</span></span>
-            </button>}
+            {!dejaInscrit && (
+              <button type="button" onClick={() => { clearError(); setAUnCompte(false) }}
+                className="w-full rounded-2xl py-2 text-sm font-bold text-gray-500 transition-colors hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BC3C31]/40 dark:text-gray-400 dark:hover:text-gray-100">
+                Retour
+              </button>
+            )}
 
             {/* Comptes de démonstration : visibles uniquement en développement local, jamais sur le site déployé (production). */}
             {import.meta.env.DEV && (
@@ -255,17 +342,17 @@ export default function Login() {
               </details>
             )}
           </div>
-        </form>
+        </form>}
         {demande && <DemandeAcces onClose={() => setDemande(false)} />}
 
-        {/* Salutation d'accueil */}
-        <div className="lg-entree mt-4 flex items-center gap-3 rounded-full border border-white/70 bg-white/55 py-2 pl-2 pr-4 shadow-[0_14px_30px_-18px_rgba(120,30,20,0.5),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl dark:border-white/10 dark:bg-white/[0.06]" style={{ animationDelay: '700ms' }}>
+        {/* Salutation d'accueil (sur l'écran de bienvenue, elle est déjà dans la carte) */}
+        {formulaire && <div className="lg-entree mt-4 flex items-center gap-3 rounded-full border border-white/70 bg-white/55 py-2 pl-2 pr-4 shadow-[0_14px_30px_-18px_rgba(120,30,20,0.5),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl dark:border-white/10 dark:bg-white/[0.06]" style={{ animationDelay: '700ms' }}>
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={icone3D(ROUGE)}><HeartHandshake size={17} aria-hidden="true" className="lg-leger" /></span>
           <p className="min-w-0 text-left text-sm text-gray-700 dark:text-gray-200" aria-live="polite">
             <span key={accueil} className="lg-mot inline-block text-base font-bold italic" style={{ color: ROUGE }}>{ACCUEILS[accueil]},</span>
             <span className="text-gray-500 dark:text-gray-400"> à La Termitière. Ici, chacun est chez soi : prenez place, nous sommes heureux de vous accueillir.</span>
           </p>
-        </div>
+        </div>}
 
         <p className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-center text-xs font-semibold text-gray-500 dark:text-gray-400">
           <span className="inline-flex items-center gap-1.5"><MapPin size={13} aria-hidden="true" />Agoe Daliko, Lomé : Togo</span>

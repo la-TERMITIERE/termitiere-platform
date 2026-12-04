@@ -3,10 +3,12 @@
 // la couleur du secteur du projet (cf. SECTEURS), liste des dépenses individuelles avec
 // filtre par catégorie. Composant partagé pour ne pas dupliquer cette logique par volet.
 import { useState, useMemo } from 'react'
-import { FolderKanban, Wallet, TrendingDown, Scale } from 'lucide-react'
+import { Wallet, TrendingDown, Scale } from 'lucide-react'
 import Modal from '../../shared/ui/Modal'
 import Badge from '../../shared/ui/Badge'
-import { secteurEffectif, avancementProjet } from './logic'
+import { secteurEffectif, avancementProjet, besoinCompte } from './logic'
+import BoutonTerminer from './BoutonTerminer'
+import { iconeSecteur } from './iconesSecteur'
 import { CATEGORIES_DEPENSE_PROJET as CATEGORIES, STATUTS_PROJET, TYPES_PROJET, PRIORITES, uniteSuperficie } from './data'
 import { formatMoney, formatDateShort } from '../../utils/formatters'
 import { teinterHex } from '../../utils/color'
@@ -14,10 +16,11 @@ import { teinterHex } from '../../utils/color'
 // `taches` (optionnel) : TOUTES les tâches (tous projets confondus) — filtrées ici sur
 // ce projet, pour l'avancement (cf. avancementProjet) ; sans elles, l'avancement retombe
 // sur le taux de consommation du budget (même règle que la carte projet).
-export default function DetailProjetModal({ projet, depensesProjetTous, depenseDepensesTous, taches = [], onClose, icon: Icon = FolderKanban }) {
+export default function DetailProjetModal({ projet, depensesProjetTous, depenseDepensesTous, taches = [], onClose }) {
   const [filtreCategorie, setFiltreCategorie] = useState('')
 
   const secteur = secteurEffectif(projet)
+  const Icon = iconeSecteur(secteur?.id)
   const c = secteur?.color || '#0d9488'
   const budget = Number(projet.budget) || 0
 
@@ -26,7 +29,7 @@ export default function DetailProjetModal({ projet, depensesProjetTous, depenseD
   const toutesDepenses = useMemo(() => {
     const directes = (depensesProjetTous || []).filter((d) => d.projetId === projet.id)
     const besoins = (depenseDepensesTous || [])
-      .filter((d) => d.source === 'besoin' && d.projetId === projet.id)
+      .filter((d) => besoinCompte(d) && d.projetId === projet.id)
       .map((d) => ({
         id: `besoin_${d.id}`, projetId: d.projetId, montant: d.montant, date: d.date,
         categorie: 'sous_traitance', description: d.description || d.noteOrigine || ''
@@ -45,7 +48,7 @@ export default function DetailProjetModal({ projet, depensesProjetTous, depenseD
 
   const tachesDuProjet = useMemo(() => (taches || []).filter((t) => t.projetId === projet.id), [taches, projet.id])
   const tachesTerminees = tachesDuProjet.filter((t) => t.statut === 'terminee').length
-  const pctAvancement = avancementProjet(tachesDuProjet, { ...projet, depenses: total })
+  const pctAvancement = avancementProjet(tachesDuProjet, projet)
   const pctBudget = budget > 0 ? Math.round((total / budget) * 100) : 0
   const superficie = Number(projet.superficie) || 0
   const statut = STATUTS_PROJET[projet.statut] || STATUTS_PROJET.planification
@@ -72,6 +75,7 @@ export default function DetailProjetModal({ projet, depensesProjetTous, depenseD
         </span>
       }>
       <div className="space-y-4 text-sm">
+        <BoutonTerminer projet={projet} className="ml-auto flex" onFait={onClose} />
         {/* Informations générales — type, statut, priorité, responsable, client/usage
             interne, dates, superficie (projets agricoles) : tout ce que la carte de la
             liste complète montre, repris ici pour que le bouton Info suffise. */}
@@ -98,13 +102,12 @@ export default function DetailProjetModal({ projet, depensesProjetTous, depenseD
           </div>
         </div>
 
-        {/* Barres d'avancement — tâches (ou, sans tâche, taux de consommation du
-            budget) et budget consommé (dépenses / budget alloué). */}
+        {/* Barres d'avancement (tâches terminées) et budget consommé (dépenses / budget alloué). */}
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-xl border border-white/60 bg-white/70 px-3 py-2.5 backdrop-blur-md">
             <div className="flex items-center justify-between text-[11px] text-gray-500">
               <span>Avancement{tachesDuProjet.length > 0 ? ` (${tachesTerminees}/${tachesDuProjet.length} tâches)` : ''}</span>
-              <span className="font-bold" style={{ color: c }}>{pctAvancement}%</span>
+              <span className="font-bold" style={{ color: c }}>{tachesDuProjet.length || projet.statut === 'termine' ? `${pctAvancement}%` : 'Aucune tâche'}</span>
             </div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-gray-200/70">
               <div className="h-2 rounded-full transition-all" style={{ width: `${Math.min(100, pctAvancement)}%`, background: c }} />
@@ -140,18 +143,14 @@ export default function DetailProjetModal({ projet, depensesProjetTous, depenseD
         {categoriesPresentes.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <button onClick={() => setFiltreCategorie('')}
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
-                !filtreCategorie ? 'text-white' : 'border border-white/60 bg-white/60 text-gray-600 hover:bg-white'
-              }`}
-              style={!filtreCategorie ? { background: c } : undefined}>
+              data-actif={!filtreCategorie} style={{ '--puce': c }}
+              className="puce-verre rounded-full px-3 py-1 text-xs font-bold">
               Toutes
             </button>
             {categoriesPresentes.map((cat) => (
               <button key={cat.id} onClick={() => setFiltreCategorie(cat.id)}
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
-                  filtreCategorie === cat.id ? 'text-white' : 'border border-white/60 bg-white/60 text-gray-600 hover:bg-white'
-                }`}
-                style={filtreCategorie === cat.id ? { background: c } : undefined}>
+                data-actif={filtreCategorie === cat.id} style={{ '--puce': c }}
+                className="puce-verre rounded-full px-3 py-1 text-xs font-bold">
                 {cat.label}
               </button>
             ))}

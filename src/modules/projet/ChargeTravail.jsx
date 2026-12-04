@@ -13,7 +13,7 @@ import { formatDateShort } from '../../utils/formatters'
 import { glassModalProps } from '../../utils/color'
 import { SECTEURS } from '../depense/data'
 import { STATUTS_TACHE, PRIORITES } from './data'
-import { secteurEffectif, tachesEnRetard, SECTEURS_PROJET } from './logic'
+import { secteurEffectif, tachesEnRetard, secteursAExplorer } from './logic'
 
 const COULEUR_EGPRO = '#0d9488'
 const NON_ASSIGNE = '__non_assigne__'
@@ -82,7 +82,7 @@ export default function ChargeTravail() {
           <select value={filtreSecteur} onChange={(e) => setFiltreSecteur(e.target.value)}
             className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400">
             <option value="">Tous les secteurs</option>
-            {SECTEURS_PROJET.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            {secteursAExplorer(projetsTous).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
         </div>
         <div><label className="mb-1 block text-xs font-semibold text-gray-600">Personne</label><ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Rechercher une personne…" /></div>

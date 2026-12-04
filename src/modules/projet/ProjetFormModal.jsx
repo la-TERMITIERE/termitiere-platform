@@ -3,13 +3,15 @@
 // bouton ✏️ ouvrait auparavant la liste complète des projets juste pour éditer).
 // Piloté entièrement par les props : `editingProjet` (null = création) et `open`.
 import { useState, useRef, useEffect, useMemo } from 'react'
+import PlusDeDetails from './PlusDeDetails'
 import { ChevronDown, X } from 'lucide-react'
 import Button from '../../shared/ui/Button'
 import Modal from '../../shared/ui/Modal'
 import ChampAutocomplete from '../../shared/forms/ChampAutocomplete'
 import { setItem } from '../../core/db'
 import { STATUTS_PROJET, TYPES_PROJET, PRIORITES, UNITES_SUPERFICIE } from './data'
-import { genererNumProjet, SECTEURS_PROJET } from './logic'
+import { prochainNumProjet, SECTEURS_PROJET } from './logic'
+import { useCollection } from '../../hooks/useFirestore'
 import { genId, todayStr } from '../../utils/formatters'
 import { audit } from '../../core/audit'
 import { notify } from '../../core/notify'
@@ -144,12 +146,12 @@ function ChampResponsable({ value, onChange, users }) {
         />
         {value && (
           <button type="button" onClick={() => { onChange('', ''); setFiltre('') }}
-            className="rounded-lg border border-gray-200 px-2 text-gray-400 hover:text-red-400">
+            className="pj-ico pj-rouge">
             <X size={14} />
           </button>
         )}
         <button type="button" onClick={() => setOpen((o) => !o)}
-          className="rounded-lg border border-gray-200 px-2 text-gray-400 hover:text-teal-600">
+          className="pj-ico pj-teal">
           <ChevronDown size={14} />
         </button>
       </div>
@@ -189,10 +191,10 @@ const VIDE = { nom: '', lieu: '', type: 'autre', secteurId: '', statut: 'planifi
 
 // Style des boutons de choix (priorité…) selon le ton associé — cohérent avec Badge.
 const TONE_BOUTON = {
-  neutral: 'border-gray-400 bg-gray-50 text-gray-800',
-  info:    'border-sky-400 bg-sky-50 text-sky-800',
-  warning: 'border-amber-400 bg-amber-50 text-amber-800',
-  danger:  'border-red-400 bg-red-50 text-red-800'
+  neutral: '#64748b',
+  info:    '#0284c7',
+  warning: '#d97706',
+  danger:  '#dc2626'
 }
 
 // `editingProjet` : null = création, sinon le projet à modifier. `secteurIdDefaut` :
@@ -204,6 +206,8 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
   const { user } = useAuthStore()
   const [form, setForm] = useState(VIDE)
   const [saving, setSaving] = useState(false)
+  // Tous les projets (et non la seule liste du secteur affiché), pour ne jamais réutiliser un numéro.
+  const { data: tousProjets } = useCollection('projets')
 
   useEffect(() => {
     if (!open) return
@@ -258,7 +262,7 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
         })
         await audit('projet', 'projet_modifie', `${form.nom} (${editingProjet.id})`)
       } else {
-        const num = genererNumProjet(projets.length + 1)
+        const num = prochainNumProjet(tousProjets.length ? tousProjets : projets)
         projetId = `prj_${now}`
         await setItem('projets', projetId, {
           id: projetId, num, ...projetForm,
@@ -309,64 +313,39 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
     <Modal open={open} onClose={onClose} title={editingProjet ? 'Modifier le projet' : 'Nouveau projet'}
       panelClassName="bg-gradient-to-br from-teal-200/85 via-teal-100/75 to-emerald-200/75 backdrop-blur-2xl backdrop-saturate-200">
       <div className="space-y-4">
-        {/* ── Informations générales ── */}
         <div className="rounded-2xl border border-white/55 bg-white/60 p-4 space-y-3 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">📋 Informations générales</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">📋 L'essentiel</p>
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600">Nom du projet *</label>
             <input className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
               placeholder="ex : Poulailler Kara : extension"
               value={form.nom} onChange={(e) => setForm((f) => ({ ...f, nom: e.target.value }))} />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Lieu / chantier</label>
-            <input className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
-              placeholder="ex : Kara, Agbalépédogan, route Tsévié…"
-              value={form.lieu} onChange={(e) => setForm((f) => ({ ...f, lieu: e.target.value }))} />
-            <p className="mt-1 text-[11px] text-gray-400">Affiché à côté du nom du projet partout où ses tâches apparaissent, pour situer l'activité.</p>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-gray-600">Type</label>
-              <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
-                value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}>
-                {TYPES_PROJET.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-              </select>
-            </div>
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-gray-600">Secteur concerné</label>
               <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
                 value={form.secteurId} onChange={(e) => setForm((f) => ({ ...f, secteurId: e.target.value }))}>
                 <option value="">Auto (selon le type)</option>
                 {SECTEURS_PROJET.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                {form.secteurId === 'autre' && <option value="autre">Ancien secteur, à changer</option>}
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-gray-600">Statut</label>
-              <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
-                value={form.statut} onChange={(e) => setForm((f) => ({ ...f, statut: e.target.value }))}>
-                {Object.entries(STATUTS_PROJET).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-gray-600">Priorité</label>
-              <div className="flex flex-wrap gap-1.5">
-                {Object.entries(PRIORITES).map(([k, v]) => (
-                  <button key={k} type="button" onClick={() => setForm((f) => ({ ...f, priorite: k }))}
-                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                      form.priorite === k ? TONE_BOUTON[v.tone] : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
-                    }`}>
-                    {form.priorite === k ? '✓ ' : ''}{v.label}
-                  </button>
-                ))}
+              <div className="mb-1 flex items-center justify-between">
+                <label className="block text-xs font-medium text-gray-600">Date fin prévue</label>
+                <button type="button"
+                  onClick={() => setForm((f) => ({ ...f, dureeIndeterminee: !f.dureeIndeterminee, dateFin: !f.dureeIndeterminee ? '' : f.dateFin }))}
+                  data-actif={form.dureeIndeterminee}
+                  className="puce-verre pj-puce rounded-xl px-2.5 py-1 text-[11px] font-bold">
+                  {form.dureeIndeterminee ? '✓ ' : ''}♾️ Durée indéterminée
+                </button>
               </div>
+              <input type="date" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 disabled:bg-gray-50 disabled:text-gray-400"
+                disabled={form.dureeIndeterminee}
+                value={form.dateFin} onChange={(e) => setForm((f) => ({ ...f, dateFin: e.target.value }))} />
             </div>
           </div>
-        </div>
-
-        {/* ── Équipe ── */}
-        <div className="rounded-2xl border border-white/55 bg-white/60 p-4 space-y-3 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">👤 Équipe</p>
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600">Responsable</label>
             <ChampResponsable
@@ -378,71 +357,6 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
               <p className="mt-1 text-[11px] text-amber-500">⚠ Nom libre : choisissez un compte dans la liste pour que ce projet soit visible par un chef de projet cloisonné.</p>
             )}
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Collaborateurs</label>
-            <ChampCollaborateurs
-              value={form.collaborateurs}
-              onChange={(collaborateurs) => setForm((f) => ({ ...f, collaborateurs }))}
-              users={users}
-            />
-            <p className="mt-1 text-[11px] text-gray-400">Chaque collaborateur ajouté a le même accès complet au projet que le responsable.</p>
-          </div>
-        </div>
-
-        {/* ── Planning ── */}
-        <div className="rounded-2xl border border-white/55 bg-white/60 p-4 space-y-3 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">📅 Planning</p>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-gray-600">Date début</label>
-              <input type="date" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
-                value={form.dateDebut} onChange={(e) => setForm((f) => ({ ...f, dateDebut: e.target.value }))} />
-            </div>
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label className="block text-xs font-medium text-gray-600">Date fin prévue</label>
-                <button type="button"
-                  onClick={() => setForm((f) => ({ ...f, dureeIndeterminee: !f.dureeIndeterminee, dateFin: !f.dureeIndeterminee ? '' : f.dateFin }))}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    form.dureeIndeterminee ? 'border-teal-400 bg-teal-50 text-teal-800' : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
-                  }`}>
-                  {form.dureeIndeterminee ? '✓ ' : ''}♾️ Durée indéterminée
-                </button>
-              </div>
-              <input type="date" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 disabled:bg-gray-50 disabled:text-gray-400"
-                disabled={form.dureeIndeterminee}
-                value={form.dateFin} onChange={(e) => setForm((f) => ({ ...f, dateFin: e.target.value }))} />
-            </div>
-          </div>
-          {form.type === 'agricole' && (
-            <div className="grid grid-cols-2 gap-3 rounded-xl border border-green-200 bg-green-50 p-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gray-600">Superficie cultivée</label>
-                <input type="number" step="any" min="0" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
-                  placeholder="ex : 2.5"
-                  value={form.superficie} onChange={(e) => setForm((f) => ({ ...f, superficie: e.target.value }))} />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gray-600">Unité</label>
-                <ChampAutocomplete
-                  value={form.superficieUnite}
-                  onChange={(v) => setForm((f) => ({ ...f, superficieUnite: v }))}
-                  suggestions={Object.values(UNITES_SUPERFICIE)}
-                  getLabel={(v) => v.label}
-                  onSelect={(v) => setForm((f) => ({ ...f, superficieUnite: v.court }))}
-                  placeholder="ex : ha, a, m²…"
-                  accent="green"
-                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
-                />
-                <p className="mt-1 text-[11px] text-gray-400">Choisis une suggestion ou tape une unité libre (ex : acre, planche…).</p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* ── Budget & description ── */}
-        <div className="rounded-2xl border border-white/55 bg-white/60 p-4 space-y-3 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">💰 Budget & description</p>
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600">Ce projet est…</label>
             <div className="flex flex-wrap gap-2">
@@ -458,11 +372,8 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
                     montantContrat: opt.id ? f.montantContrat : '',
                     usageInterne: opt.id ? '' : f.usageInterne
                   }))}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    form.pourClient === opt.id
-                      ? (opt.id ? 'border-violet-400 bg-violet-50 text-violet-800' : 'border-teal-400 bg-teal-50 text-teal-800')
-                      : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
-                  }`}>
+                  data-actif={form.pourClient === opt.id} style={{ '--puce': opt.id ? '#7c3aed' : '#0d9488' }}
+                  className="puce-verre rounded-xl px-3 py-1.5 text-xs font-bold">
                   {form.pourClient === opt.id ? '✓ ' : ''}{opt.label}
                 </button>
               ))}
@@ -501,8 +412,100 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
                 {form.montantContrat !== '' && !contratValide
                   ? <p className="mt-1 text-[11px] text-red-500">Le montant du contrat doit être supérieur à 0.</p>
                   : <p className="mt-1 text-[11px] text-gray-400">C'est à la fois ce que le client doit payer et le budget de dépense du chantier.</p>}
+              </>
+            ) : (
+              <>
+                <input type="number" min="0"
+                  placeholder="Laisser vide si le budget n'est pas encore établi"
+                  className={`w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 ${form.budget !== '' && !budgetValide ? 'border-red-300' : 'border-gray-200'}`}
+                  value={form.budget} onChange={(e) => setForm((f) => ({ ...f, budget: e.target.value }))} />
+                {form.budget !== '' && !budgetValide
+                  ? <p className="mt-1 text-[11px] text-red-500">Le budget doit être supérieur à 0.</p>
+                  : <p className="mt-1 text-[11px] text-gray-400">Optionnel : peut être établi plus tard. Les dépenses réelles se calculent automatiquement à partir des décaissements saisis dans l'onglet Dépenses.</p>}
+              </>
+            )}
+          </div>
+        </div>
 
-                <label className="mb-1 mt-3 block text-xs font-medium text-gray-600">
+        <PlusDeDetails contenu="Lieu, type, statut, priorité, collaborateurs, début, versement, description"
+          ouvertAuDepart={!!editingProjet} forcerOuvert={!budgetValide}>
+          <div className="rounded-2xl border border-white/55 bg-white/60 p-4 space-y-3 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-gray-600">Lieu / chantier</label>
+            <input className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+              placeholder="ex : Kara, Agbalépédogan, route Tsévié…"
+              value={form.lieu} onChange={(e) => setForm((f) => ({ ...f, lieu: e.target.value }))} />
+            <p className="mt-1 text-[11px] text-gray-400">Affiché à côté du nom du projet partout où ses tâches apparaissent, pour situer l'activité.</p>
+          </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">Type</label>
+              <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+                value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}>
+                {TYPES_PROJET.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">Statut</label>
+              <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+                value={form.statut} onChange={(e) => setForm((f) => ({ ...f, statut: e.target.value }))}>
+                {Object.entries(STATUTS_PROJET).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+              </select>
+            </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">Priorité</label>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(PRIORITES).map(([k, v]) => (
+                  <button key={k} type="button" onClick={() => setForm((f) => ({ ...f, priorite: k }))}
+                    data-actif={form.priorite === k} style={{ '--puce': TONE_BOUTON[v.tone] }}
+                    className="puce-verre rounded-xl px-2.5 py-1.5 text-xs font-bold">
+                    {form.priorite === k ? '✓ ' : ''}{v.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-gray-600">Collaborateurs</label>
+            <ChampCollaborateurs
+              value={form.collaborateurs}
+              onChange={(collaborateurs) => setForm((f) => ({ ...f, collaborateurs }))}
+              users={users}
+            />
+            <p className="mt-1 text-[11px] text-gray-400">Chaque collaborateur ajouté a le même accès complet au projet que le responsable.</p>
+          </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">Date début</label>
+              <input type="date" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+                value={form.dateDebut} onChange={(e) => setForm((f) => ({ ...f, dateDebut: e.target.value }))} />
+            </div>
+          {form.type === 'agricole' && (
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-green-200 bg-green-50 p-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600">Superficie cultivée</label>
+                <input type="number" step="any" min="0" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+                  placeholder="ex : 2.5"
+                  value={form.superficie} onChange={(e) => setForm((f) => ({ ...f, superficie: e.target.value }))} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600">Unité</label>
+                <ChampAutocomplete
+                  value={form.superficieUnite}
+                  onChange={(v) => setForm((f) => ({ ...f, superficieUnite: v }))}
+                  suggestions={Object.values(UNITES_SUPERFICIE)}
+                  getLabel={(v) => v.label}
+                  onSelect={(v) => setForm((f) => ({ ...f, superficieUnite: v.court }))}
+                  placeholder="ex : ha, a, m²…"
+                  accent="green"
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400"
+                />
+                <p className="mt-1 text-[11px] text-gray-400">Choisis une suggestion ou tape une unité libre (ex : acre, planche…).</p>
+              </div>
+            </div>
+          )}
+            {form.pourClient && (
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-600">
                   {editingProjet ? 'Nouveau versement reçu (FCFA)' : 'Montant déjà déposé par le client (FCFA)'}
                   <span className="ml-1 font-normal text-gray-400">(optionnel)</span>
                 </label>
@@ -519,25 +522,15 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
                     ? "Renseigne un montant pour enregistrer un nouveau versement reçu du client, en plus de ceux déjà reçus. Laisse à 0 (ou vide) si rien de nouveau."
                     : "Le client peut déposer une partie ou la totalité de la somme dès la création du projet : laisse à 0 (ou vide) s'il n'a encore rien versé."}
                 </p>
-              </>
-            ) : (
-              <>
-                <input type="number" min="0"
-                  placeholder="Laisser vide si le budget n'est pas encore établi"
-                  className={`w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 ${form.budget !== '' && !budgetValide ? 'border-red-300' : 'border-gray-200'}`}
-                  value={form.budget} onChange={(e) => setForm((f) => ({ ...f, budget: e.target.value }))} />
-                {form.budget !== '' && !budgetValide
-                  ? <p className="mt-1 text-[11px] text-red-500">Le budget doit être supérieur à 0.</p>
-                  : <p className="mt-1 text-[11px] text-gray-400">Optionnel : peut être établi plus tard. Les dépenses réelles se calculent automatiquement à partir des décaissements saisis dans l'onglet Dépenses.</p>}
-              </>
+              </div>
             )}
-          </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600">Description</label>
             <textarea rows={3} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
               value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
           </div>
-        </div>
+          </div>
+        </PlusDeDetails>
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={onClose}>Annuler</Button>
           <Button onClick={handleSave} disabled={saving || !form.nom.trim() || !budgetValide || !contratValide}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Button>

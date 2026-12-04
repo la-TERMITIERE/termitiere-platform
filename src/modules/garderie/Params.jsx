@@ -16,7 +16,7 @@ import { formatDateShort, todayStr } from '../../utils/formatters'
 import { formatMoney } from '../../utils/formatters'
 import { useGarderieStore } from './store/garderieStore'
 import { GROUPES_AGE, STATUTS_ENFANT, POSTES_PERSONNEL, GRILLE_TARIFAIRE } from './data'
-import { calcAge } from './logic'
+import { calcAge, peutSupprimerGarderie } from './logic'
 
 export default function Params() {
   const { user, role } = useAuth()
@@ -33,6 +33,8 @@ export default function Params() {
   const [confirmReset, setConfirmReset] = useState(false)
 
   const canEdit = isFullAccessRole(role)
+  // « Tout réinitialiser » efface toutes les données : même règle que les autres suppressions.
+  const peutToutEffacer = peutSupprimerGarderie(user, role)
 
   async function handleSave() {
     if (!canEdit) return
@@ -356,7 +358,7 @@ export default function Params() {
       )}
 
       {/* Tout réinitialiser */}
-      {canEdit && (
+      {peutToutEffacer && (
           <ParamsCarte icone={AlertTriangle} danger titre="Tout réinitialiser">
             <p className="mb-3 text-sm text-gray-500">
               Efface <strong>toutes les données</strong> de la garderie : enfants, parents, présences, paiements,

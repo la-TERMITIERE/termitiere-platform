@@ -1,25 +1,33 @@
 import '../../utils/chartSetup'
 import { useMemo, useState } from 'react'
 import { Bar, Doughnut, Line } from 'react-chartjs-2'
-import { TrendingUp, Wallet, CheckSquare, Clock, FileDown, Loader2, Table2 } from 'lucide-react'
+import { BarChart3, TrendingUp, Wallet, CheckSquare, Clock, FileDown, Table2 } from 'lucide-react'
 
 const Titre = ({ label, formule, description }) => (
   <div>
     <span className="font-bold">{label}</span>
     {description && <p className="mt-0.5 text-[11px] font-normal text-gray-500">{description}</p>}
-    {formule && <p className="mt-0.5 text-[10px] font-normal italic text-gray-400">📐 {formule}</p>}
+    {formule && (
+      <details className="mt-0.5 text-[11px] font-normal text-gray-400">
+        <summary className="cursor-pointer select-none">Comment c’est calculé</summary>
+        {formule}
+      </details>
+    )}
   </div>
 )
 import Card from '../../shared/ui/Card'
-import StatCard from '../../shared/ui/StatCard'
+import BandeauVolet, { OngletsBande, BoutonBande } from '../../shared/ui/BandeauVolet'
 import Badge from '../../shared/ui/Badge'
 import { useCollection } from '../../hooks/useFirestore'
 import { formatMoney, formatNumber } from '../../utils/formatters'
-import { avancementProjet, tachesEnRetard, projetsVisibles, scopeParProjets } from './logic'
+import { avancementProjet, tachesEnRetard, projetsVisibles, scopeParProjets, echeanceDepassee } from './logic'
 import { STATUTS_PROJET, PRIORITES } from './data'
 import { startOfMonth, endOfMonth, subMonths, format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { useAuthStore } from '../../core/auth'
+import useDepensesProjet from './useDepensesProjet'
+import BoutonTerminer from './BoutonTerminer'
+import CartesSecteur, { EnTeteChoix, grouperParSecteur, idSecteur, avecTous, carteTous, TOUS } from './CartesSecteur'
 
 const TEAL   = '#0d9488'
 const TEAL2  = '#0f766e'
@@ -88,7 +96,7 @@ async function exporterExcel(projets, taches, depenses) {
       'Priorité':    PRIORITES[t.priorite]?.label || t.priorite || '',
       'Assigné à':   t.assignee || '',
       'Échéance':    t.echeance ? formatDateShort(t.echeance) : '',
-      'En retard':   t.echeance && t.statut !== 'terminee' && t.echeance < Date.now() ? 'Oui' : 'Non',
+      'En retard':   t.statut !== 'terminee' && echeanceDepassee(t.echeance) ? 'Oui' : 'Non',
       'Note':        t.note || '',
     }
   })
@@ -147,7 +155,7 @@ async function telechargerPDF(projets, taches, depenses, commentaires) {
 
     doc.setFontSize(8); doc.setFont('helvetica','normal'); doc.setTextColor(...GRAY_C)
     const finTexte = projet.dureeIndeterminee ? 'Durée indéterminée' : fmtD(projet.dateFin)
-    doc.text(`Statut : ${SP[projet.statut]?.label||projet.statut||'—'}  |  Responsable : ${projet.responsable||'—'}  |  Fin : ${finTexte}${pRetard(projet)?' ⚠ EN RETARD':''}`, M, y)
+    doc.text(`Statut : ${SP[projet.statut]?.label||projet.statut||'Non renseigné'}  |  Responsable : ${projet.responsable||'Non renseigné'}  |  Fin : ${finTexte}${pRetard(projet)?' ⚠ EN RETARD':''}`, M, y)
     y += 5
 
     // Barre
@@ -161,7 +169,7 @@ async function telechargerPDF(projets, taches, depenses, commentaires) {
       autoTable(doc, {
         startY: y,
         head: [['Tâche','Assignée','Statut','Échéance']],
-        body: tp.map((t) => [t.titre||'—', t.assignee||'—', ST[t.statut]?.label||t.statut||'—', fmtD(t.echeance)]),
+        body: tp.map((t) => [t.titre||'Non renseigné', t.assignee||'Non renseigné', ST[t.statut]?.label||t.statut||'Non renseigné', fmtD(t.echeance)]),
         styles:{ fontSize:7, cellPadding:1.5 },
         headStyles:{ fillColor:TEAL_C, textColor:255, fontSize:7 },
         margin:{ left:M, right:M }
@@ -174,7 +182,7 @@ async function telechargerPDF(projets, taches, depenses, commentaires) {
       autoTable(doc, {
         startY: y,
         head: [['Date','Catégorie','Description','Montant (FCFA)']],
-        body: [...dp.map((d) => [fmtD(d.date), d.categorie||'—', d.description||'—', fmtN(d.montant||0)]),
+        body: [...dp.map((d) => [fmtD(d.date), d.categorie||'Non renseigné', d.description||'Non renseigné', fmtN(d.montant||0)]),
                ['','','TOTAL', fmtN(totalDep)]],
         styles:{ fontSize:7, cellPadding:1.5 },
         headStyles:{ fillColor:TEAL_C, textColor:255, fontSize:7 },
@@ -200,12 +208,23 @@ async function telechargerPDF(projets, taches, depenses, commentaires) {
 export default function Rapports() {
   const { data: projetsTous }      = useCollection('projets')
   const { data: tachesTous }       = useCollection('projet_taches')
-  const { data: depensesTous }     = useCollection('projet_depenses')
+  const depensesTous = useDepensesProjet()
   const { data: commentairesTous } = useCollection('projet_commentaires')
   const { user, role } = useAuthStore()
 
   // Cloisonnement : un chef de projet ne voit les rapports que de ses projets.
-  const projets      = useMemo(() => projetsVisibles(projetsTous, user, role), [projetsTous, user, role])
+  // `depenses` est recalculé ici : le champ enregistré sur le projet ne comptait pas les besoins.
+  const tousProjets  = useMemo(() => {
+    const totaux = {}
+    depensesTous.forEach((d) => { if (d.projetId) totaux[d.projetId] = (totaux[d.projetId] || 0) + (Number(d.montant) || 0) })
+    return projetsVisibles(projetsTous, user, role).map((p) => ({ ...p, depenses: totaux[p.id] || 0 }))
+  }, [projetsTous, depensesTous, user, role])
+  // Secteur choisi par carte : tout le rapport (et les exports) porte alors sur lui seul.
+  const [secteur, setSecteur] = useState('') // '' : les cartes ; sinon un secteur ou « tous »
+  const projets      = useMemo(
+    () => (secteur && secteur !== TOUS ? tousProjets.filter((p) => idSecteur(p) === secteur) : tousProjets),
+    [tousProjets, secteur]
+  )
   const taches       = useMemo(() => scopeParProjets(tachesTous, projets), [tachesTous, projets])
   const depenses     = useMemo(() => scopeParProjets(depensesTous, projets), [depensesTous, projets])
   const commentaires = useMemo(() => scopeParProjets(commentairesTous, projets), [commentairesTous, projets])
@@ -386,63 +405,70 @@ export default function Rapports() {
     scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.04)' } } }
   })
 
+  const carte = (c, liste) => {
+    const finis = liste.filter((p) => p.statut === 'termine').length
+    return { ...c, nb: liste.length, sous: liste.length > 1 ? 'projets' : 'projet', alerte: '', finis }
+  }
+  const secteurs = grouperParSecteur(tousProjets)
+  const cartes = [
+    ...secteurs.map((c) => carte(c, c.projets)),
+    ...(avecTous(secteurs, tousProjets) ? [carte(carteTous, tousProjets)] : [])
+  ]
+  const carteChoisie = secteur === TOUS ? carteTous : secteurs.find((c) => c.id === secteur)
+
+  const tuiles = [
+    { label: 'Projets actifs',    valeur: kpis.actifs,           icone: TrendingUp,  color: TEAL },
+    { label: 'Terminés',          valeur: kpis.termines,         icone: CheckSquare, color: GREEN },
+    { label: 'Avancement',        valeur: `${kpis.tauxGlobal} %`, icone: BarChart3,   color: TEAL2 },
+    { label: 'Tâches en retard',  valeur: kpis.enRetard,         icone: Clock,       color: RED }
+  ]
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <BandeauVolet couleur={TEAL} icone={BarChart3} titre="Rapports"
+        sous={`${projets.length} projet${projets.length > 1 ? 's' : ''} · ${kpis.enRetard} tâche${kpis.enRetard > 1 ? 's' : ''} en retard`}
+        pied={tousProjets.length > 0 && <>
+          <BoutonBande icone={Table2} onClick={handleExcel} disabled={xlsLoading} title="Trois feuilles : Projets, Tâches, Dépenses">
+            {xlsLoading ? 'Export…' : 'Export Excel'}
+          </BoutonBande>
+          <BoutonBande icone={FileDown} plein={false} onClick={handlePDF} disabled={pdfLoading} title="Un rapport par projet : avancement, tâches, dépenses, budget">
+            {pdfLoading ? 'Génération…' : 'Télécharger PDF'}
+          </BoutonBande>
+        </>}>
+        {secteur && (
+          <OngletsBande valeur={periode} onChange={setPeriode}
+            options={['3', '6', '12'].map((v) => ({ id: v, label: `${v} mois` }))} />
+        )}
+      </BandeauVolet>
 
-      {/* Barre outils */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500">Période :</span>
-          {['3', '6', '12'].map((v) => (
-            <button key={v} onClick={() => setPeriode(v)}
-              className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${periode === v ? 'bg-teal-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
-              {v} mois
-            </button>
-          ))}
-        </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <button onClick={handleExcel} disabled={xlsLoading}
-              className="flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-60 transition-colors">
-              {xlsLoading ? <Loader2 size={13} className="animate-spin" /> : <Table2 size={13} />}
-              {xlsLoading ? 'Export…' : 'Export Excel'}
-            </button>
-            <button onClick={handlePDF} disabled={pdfLoading}
-              className="flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-60 transition-colors">
-              {pdfLoading ? <Loader2 size={13} className="animate-spin" /> : <FileDown size={13} />}
-              {pdfLoading ? 'Génération…' : 'Télécharger PDF'}
-            </button>
-          </div>
-          <p className="mt-1 text-right text-[10px] italic text-gray-400">
-            Excel : 3 feuilles (Projets, Tâches, Dépenses) · PDF : un rapport par projet (avancement, tâches, dépenses, budget)
-          </p>
-        </div>
-      </div>
+      {!secteur ? (
+        cartes.length
+          ? <CartesSecteur cartes={cartes} onChoisir={setSecteur} />
+          : <Card><p className="py-10 text-center text-sm text-gray-400">Aucun projet pour le moment.</p></Card>
+      ) : (
+      <>
+      {carteChoisie && <EnTeteChoix carte={carteChoisie} onRetour={() => setSecteur('')} />}
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard title="Projets actifs" value={kpis.actifs} icon={TrendingUp} accent={TEAL}
-          sub="Projets au statut 'En cours'" />
-        <StatCard title="Projets terminés" value={kpis.termines} icon={CheckSquare} accent={GREEN}
-          sub="Projets au statut 'Terminé'" />
-        <StatCard title="Avancement global" value={`${kpis.tauxGlobal}%`} icon={TrendingUp} accent={TEAL2}
-          sub="Tâches terminées ÷ total tâches × 100" />
-        <StatCard title="Tâches en retard" value={kpis.enRetard} icon={Clock} accent={RED}
-          sub="Non terminées, échéance dépassée" />
-      </div>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {tuiles.map((t) => (
+          <li key={t.label} className="flex items-center gap-2.5 rounded-2xl border bg-white px-3 py-2 shadow-sm dark:bg-white/5" style={{ borderColor: `${t.color}40` }}>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl" style={{ background: `${t.color}1f`, color: t.color }}>
+              <t.icone size={15} aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-base font-extrabold leading-tight" style={{ color: t.color }}>{t.valeur}</span>
+              <span className="block truncate text-[11px] text-gray-500">{t.label}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
 
-      {/* Budget total */}
       {kpis.budgetTotal > 0 && (
-        <Card>
-          <div className="flex items-center gap-3 py-1">
-            <Wallet size={20} className="text-teal-600" />
-            <div>
-              <p className="text-xs text-gray-500">Budget total engagé (tous projets)</p>
-              <p className="text-xl font-extrabold text-teal-700">{formatMoney(kpis.budgetTotal)}</p>
-              <p className="mt-0.5 text-[10px] italic text-gray-400">📐 Somme du budget prévu de tous les projets, tous statuts confondus.</p>
-            </div>
-          </div>
-        </Card>
+        <p className="flex flex-wrap items-center gap-x-2 rounded-2xl border border-teal-100 bg-teal-50/60 px-3 py-2 text-sm dark:border-white/10 dark:bg-white/5">
+          <Wallet size={16} className="text-teal-600" aria-hidden="true" />
+          <span className="text-gray-600 dark:text-gray-300">Budget total engagé</span>
+          <span className="ml-auto font-extrabold text-teal-700">{formatMoney(kpis.budgetTotal)}</span>
+        </p>
       )}
 
       {/* Ligne 1 : Avancement + Statuts */}
@@ -515,44 +541,36 @@ export default function Rapports() {
       {/* Tableau détail budgets */}
       {budgetTableau.length > 0 && (
         <Card title={<Titre label="Détail budgets par projet" formule="Écart = Budget prévu − Dépenses réelles (vert si positif, rouge si négatif). Consommé = Dépenses ÷ Budget × 100." description="Vue détaillée projet par projet : voir d'un coup d'œil quels projets sont sous contrôle et lesquels ont dépassé." />}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-100 text-left text-xs font-semibold text-gray-500">
-                  <th className="py-2 pr-3">Projet</th>
-                  <th className="py-2 pr-3 text-right">Budget prévu</th>
-                  <th className="py-2 pr-3 text-right">Dépenses</th>
-                  <th className="py-2 pr-3 text-right">Écart</th>
-                  <th className="py-2 text-right">Consommé</th>
-                </tr>
-              </thead>
-              <tbody>
-                {budgetTableau.map((p) => (
-                  <tr key={p.id} className="border-b border-gray-50 hover:bg-gray-50">
-                    <td className="py-2 pr-3">
-                      <p className="font-semibold text-gray-700">{p.nom}</p>
-                      <Badge tone={STATUTS_PROJET[p.statut]?.tone}>{STATUTS_PROJET[p.statut]?.label}</Badge>
-                    </td>
-                    <td className="py-2 pr-3 text-right font-mono text-gray-600">{formatMoney(p.budget)}</td>
-                    <td className="py-2 pr-3 text-right font-mono text-gray-600">{formatMoney(p.depenses)}</td>
-                    <td className={`py-2 pr-3 text-right font-mono font-semibold ${p.ecart >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                      {p.ecart >= 0 ? '+' : ''}{formatMoney(p.ecart)}
-                    </td>
-                    <td className="py-2 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <div className="h-1.5 w-20 rounded-full bg-gray-100">
-                          <div className="h-1.5 rounded-full transition-all"
-                            style={{ width: `${Math.min(p.taux, 100)}%`, background: p.taux > 100 ? RED : p.taux > 80 ? AMBER : TEAL }} />
-                        </div>
-                        <span className={`text-xs font-bold ${p.taux > 100 ? 'text-red-600' : p.taux > 80 ? 'text-amber-600' : 'text-teal-700'}`}>{p.taux}%</span>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-gray-100 dark:divide-white/10">
+            {budgetTableau.map((p) => {
+              const couleur = p.taux > 100 ? RED : p.taux > 80 ? AMBER : TEAL
+              return (
+                <li key={p.id} className="py-2.5">
+                  <div className="flex items-center gap-2">
+                    <p className="min-w-0 flex-1 truncate text-sm font-bold text-gray-800 dark:text-gray-100">{p.nom}</p>
+                    <Badge tone={STATUTS_PROJET[p.statut]?.tone}>{STATUTS_PROJET[p.statut]?.label}</Badge>
+                    <BoutonTerminer projet={p} className="pj-ico--mini" />
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <div className="h-1.5 flex-1 rounded-full bg-gray-100 dark:bg-white/10">
+                      <div className="h-1.5 rounded-full" style={{ width: `${Math.min(p.taux, 100)}%`, background: couleur }} />
+                    </div>
+                    <span className="text-xs font-bold" style={{ color: couleur }}>{p.taux} %</span>
+                  </div>
+                  <p className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-gray-500">
+                    <span>Budget {formatMoney(p.budget)}</span>
+                    <span>Dépensé {formatMoney(p.depenses)}</span>
+                    <span className={`font-bold ${p.ecart >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                      {p.ecart >= 0 ? 'Reste' : 'Dépassé de'} {formatMoney(Math.abs(p.ecart))}
+                    </span>
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
         </Card>
+      )}
+      </>
       )}
     </div>
   )
