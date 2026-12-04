@@ -1,5 +1,6 @@
 // Notifications automatiques des alertes E-G.Pro — remplace l'ancien onglet Alertes.
-// Destinataires : le responsable du projet concerné + les membres de la direction.
+// Destinataires : les retards (projet, tâche) vont aux seules personnes concernées ;
+// les autres alertes vont au responsable du projet et aux membres de la direction.
 // Une alerte non résolue relance une notification :
 //   - « Budget dépassé » : une seule fois par JOUR.
 //   - tout le reste (projet en retard, tâche en dépassement, tâche en retard,
@@ -13,10 +14,11 @@
 // l'application est ouverte, même si personne n'est sur une page E-G.Pro.
 import { useEffect, useRef } from 'react'
 import { useCollection } from '../hooks/useFirestore'
+import useDepensesProjet from '../modules/projet/useDepensesProjet'
 import { getOne, setItem, claimOnce } from '../core/db'
 import { notify } from '../core/notify'
 import { FULL_ACCESS_ROLES } from '../core/roles'
-import { genererAlertes } from '../modules/projet/logic'
+import { genererAlertes, concernesParRetard, ALERTES_RETARD } from '../modules/projet/logic'
 import { SEUILS_DEFAUT } from '../modules/projet/data'
 import { todayStr } from '../utils/formatters'
 
@@ -45,8 +47,9 @@ function lienDetail(alerte) {
 export default function ProjetAlerteWatcher() {
   const { data: projets } = useCollection('projets')
   const { data: taches }  = useCollection('projet_taches')
-  const { data: depenses } = useCollection('projet_depenses')
+  const depenses = useDepensesProjet()
   const { data: configs } = useCollection('projet_params')
+  const { data: users }   = useCollection('users')
   const traiteesTermine = useRef(new Set())  // évite de re-vérifier "termine" déjà envoyé cette session
   const traiteesJour    = useRef(new Set())  // idem pour les alertes journalières (budget dépassé), par jour
 
@@ -59,7 +62,14 @@ export default function ProjetAlerteWatcher() {
       if (alerte.type === 'reste_a_payer') return
 
       const projet = projets.find((p) => p.id === alerte.projetId)
-      const forUsers = projet?.responsableUid ? [projet.responsableUid] : []
+      const retard = ALERTES_RETARD.includes(alerte.type)
+      // Sans la liste des comptes, on ne saurait pas à qui envoyer un retard : on attend.
+      if (retard && !users.length) return
+      const forUsers = retard
+        ? concernesParRetard(alerte, projets, taches, users)
+        : (projet?.responsableUid ? [projet.responsableUid] : [])
+      // Personne d'identifié : ne rien envoyer (une notification sans destinataire serait vue par tous).
+      if (retard && !forUsers.length) return
       const titre = TITRES[alerte.type] || 'Alerte projet'
 
       if (alerte.type === 'termine') {
@@ -98,13 +108,14 @@ export default function ProjetAlerteWatcher() {
 
       // Tout le reste (projet en retard, tâche en dépassement, tâche en retard,
       // aucun avancement) : une seule notification par semaine tant que l'alerte persiste.
+      // Les retards n'ont pas de rôles destinataires : seulement les personnes concernées.
       const track = await getOne('projet_alertes_notif', alerte.id).catch(() => null)
       const dernierEnvoi = track?.dernierEnvoi || 0
       if (dernierEnvoi && Date.now() - dernierEnvoi < SEMAINE_MS) return
 
       await notify({
         type: 'warning', title: titre, body: `${alerte.projetNom} : ${alerte.message}`,
-        module: 'projet', forRoles: FULL_ACCESS_ROLES, forUsers, ...lienDetail(alerte),
+        module: 'projet', forRoles: retard ? [] : FULL_ACCESS_ROLES, forUsers, ...lienDetail(alerte),
         projetId: alerte.projetId
       }).catch(() => {})
       await setItem('projet_alertes_notif', alerte.id, { dernierEnvoi: Date.now() }).catch(() => {})
@@ -121,7 +132,7 @@ export default function ProjetAlerteWatcher() {
     verifier()
     const timer = setInterval(verifier, CHECK_MS)
     return () => { annule = true; clearInterval(timer) }
-  }, [projets, taches, depenses, configs])
+  }, [projets, taches, depenses, configs, users])
 
   return null
 }

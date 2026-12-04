@@ -4,6 +4,7 @@
 // (en attente → validé / refusé), distinct du suivi opérationnel (à traiter →
 // en cours → satisfait / annulé).
 import { useState, useMemo, useEffect } from 'react'
+import PlusDeDetails from './PlusDeDetails'
 import { Plus, Pencil, Trash2, PackagePlus, Play, CheckCircle2, XCircle, Check, X, Layers, Paperclip, Eye, MessageSquarePlus } from 'lucide-react'
 import Card from '../../shared/ui/Card'
 import ChampRecherche, { correspond } from '../../shared/ui/ChampRecherche'
@@ -23,7 +24,7 @@ import { FULL_ACCESS_ROLES } from '../../core/roles'
 import { formatDateShort, formatDateTime, genId, todayStr } from '../../utils/formatters'
 import { PRIORITES } from './data'
 import { marquerVoletVu } from './vues'
-import { projetsVisibles, scopeParProjets, parCreationDesc } from './logic'
+import { projetsVisibles, scopeParProjets, parCreationDesc, peutSupprimerEgpro } from './logic'
 import { SECTEUR_PAR_TYPE_PROJET, natureFluxProjet } from '../depense/logic'
 import { STATUTS_DECAISSEMENT } from '../depense/data'
 
@@ -114,7 +115,7 @@ export default function Besoins() {
   const { user, role } = useAuth()
   // Le superviseur crée/modifie/traite les besoins, mais ne les supprime pas.
   // Accès complet pour la secrétaire/l'agent, sauf la suppression (réservée).
-  const peutSupprimer = !['superviseur', 'partenaire', 'secretaire', 'agent'].includes(role)
+  const peutSupprimer = peutSupprimerEgpro(role)
   // Seule l'administration (accès total) peut valider/refuser un besoin.
   const estAdmin = FULL_ACCESS_ROLES.includes(role)
   useEffect(() => { marquerVoletVu(user?.uid, 'projetBesoins') }, [user?.uid])
@@ -687,23 +688,23 @@ export default function Besoins() {
                         {estAdmin && validationDe(b) === 'en_attente' && (
                           <>
                             <button onClick={() => validerBesoin(b)} title="Valider"
-                              className="rounded-lg border border-green-200 bg-green-50 p-1.5 text-green-600 transition-colors hover:border-green-300 hover:bg-green-100"><Check size={15} /></button>
+                              className="pj-ico pj-vert"><Check size={15} /></button>
                             <button onClick={() => demanderRefus(b)} title="Refuser"
-                              className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 transition-colors hover:border-red-300 hover:bg-red-100"><X size={15} /></button>
+                              className="pj-ico pj-rouge"><X size={15} /></button>
                           </>
                         )}
                         {estAdmin && (
                           <button onClick={() => { setDetail(b); setObservationEdit({ id: b.id, valeur: b.observationPau || '' }) }}
                             title={b.observationPau ? "Modifier l'observation" : 'Ajouter une observation'}
-                            className="rounded-lg border border-violet-200 bg-violet-50 p-1.5 text-violet-600 transition-colors hover:border-violet-300 hover:bg-violet-100"><MessageSquarePlus size={15} /></button>
+                            className="pj-ico pj-violet"><MessageSquarePlus size={15} /></button>
                         )}
                         <button onClick={() => setDetail(b)} title="Voir le détail"
-                          className="rounded-lg border border-gray-200 bg-gray-50 p-1.5 text-gray-500 transition-colors hover:border-gray-300 hover:bg-gray-100"><Eye size={15} /></button>
+                          className="pj-ico pj-gris"><Eye size={15} /></button>
                         <button onClick={() => openEdit(b)} title="Modifier"
-                          className="rounded-lg border border-teal-200 bg-teal-50 p-1.5 text-teal-600 transition-colors hover:border-teal-300 hover:bg-teal-100"><Pencil size={15} /></button>
+                          className="pj-ico pj-teal"><Pencil size={15} /></button>
                         {peutSupprimer && (
                           <button onClick={() => handleDelete(b)} title="Supprimer"
-                            className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 transition-colors hover:border-red-300 hover:bg-red-100"><Trash2 size={15} /></button>
+                            className="pj-ico pj-rouge"><Trash2 size={15} /></button>
                         )}
                       </div>
                     </td>
@@ -720,7 +721,7 @@ export default function Besoins() {
         panelClassName="bg-gradient-to-br from-teal-200/85 via-teal-100/75 to-emerald-200/75 backdrop-blur-2xl backdrop-saturate-200">
         <div className="space-y-4">
           <div className="rounded-2xl border border-white/55 bg-white/60 p-4 space-y-3 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">📋 Informations</p>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">📋 L'essentiel</p>
             <FormGroup label="Projet" required>
               <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
                 value={form.projetId} onChange={(e) => setForm((f) => ({ ...f, projetId: e.target.value, tacheId: '' }))}>
@@ -728,28 +729,11 @@ export default function Besoins() {
                 {projets.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
               </select>
             </FormGroup>
-            {form.projetId && (
-              <FormGroup label="Tâche" hint="Optionnel : rattacher ce besoin à une tâche précise du projet">
-                <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
-                  value={form.tacheId} onChange={(e) => setForm((f) => ({ ...f, tacheId: e.target.value }))}>
-                  <option value="">Aucune tâche précise</option>
-                  {tachesDuProjet.map((t) => <option key={t.id} value={t.id}>{t.titre}</option>)}
-                </select>
-              </FormGroup>
-            )}
             <FormGroup label="Besoin" required hint="Ce qui manque ou doit être fourni">
               <input className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
                 placeholder="ex : Ciment, ouvriers supplémentaires, bétonnière…"
                 value={form.titre} onChange={(e) => setForm((f) => ({ ...f, titre: e.target.value }))} />
             </FormGroup>
-            <FormGroup label="Ouvrage / Section" hint="Optionnel : regroupe ce besoin dans le devis (ex : Cage d'escalier, Acrotère…)">
-              <ChampAutocomplete value={form.section} onChange={(v) => setForm((f) => ({ ...f, section: v }))}
-                suggestions={sectionsDuProjet} placeholder="ex : Cage d'escalier" accent="teal" />
-            </FormGroup>
-          </div>
-
-          <div className="rounded-2xl border border-white/55 bg-white/60 p-4 space-y-3 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">📦 Détails & coût</p>
             <div className="grid grid-cols-2 gap-3">
               <FormGroup label="Catégorie">
                 <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
@@ -762,12 +746,6 @@ export default function Besoins() {
                       : { ...f, categorie, quantite: f.categorie === 'financier' ? '' : f.quantite })
                   }}>
                   {CATEGORIES_BESOIN.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                </select>
-              </FormGroup>
-              <FormGroup label="Priorité">
-                <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
-                  value={form.priorite} onChange={(e) => setForm((f) => ({ ...f, priorite: e.target.value }))}>
-                  {Object.entries(PRIORITES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                 </select>
               </FormGroup>
               {form.categorie === 'financier' ? (
@@ -795,10 +773,6 @@ export default function Besoins() {
                   </FormGroup>
                 </>
               )}
-              <FormGroup label="Souhaité pour le" hint="Optionnel">
-                <input type="date" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
-                  value={form.dateSouhaitee} onChange={(e) => setForm((f) => ({ ...f, dateSouhaitee: e.target.value }))} />
-              </FormGroup>
               {form.categorie !== 'financier' && (
                 <div className="flex flex-col justify-end">
                   <p className="mb-1 text-xs font-medium text-gray-600">Montant estimé</p>
@@ -808,22 +782,11 @@ export default function Besoins() {
                 </div>
               )}
             </div>
-          </div>
-
-          <div className="rounded-2xl border border-white/55 bg-white/60 p-4 space-y-3 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">👤 Bénéficiaire : qui reçoit les fonds</p>
-            <div className="grid grid-cols-2 gap-3">
               <FormGroup label="Fournisseur / prestataire" required hint="À qui l'argent sera remis une fois décaissé">
                 <input className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
                   placeholder="ex : Quincaillerie du Marché, Kofi Adjovi…"
                   value={form.fournisseur} onChange={(e) => setForm((f) => ({ ...f, fournisseur: e.target.value }))} />
               </FormGroup>
-              <FormGroup label="Téléphone" hint="Optionnel">
-                <input className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
-                  placeholder="ex : 90 00 00 00"
-                  value={form.fournisseurTelephone} onChange={(e) => setForm((f) => ({ ...f, fournisseurTelephone: e.target.value }))} />
-              </FormGroup>
-            </div>
             <button type="button" onClick={() => setForm((f) => ({ ...f, dejaPaye: !f.dejaPaye }))}
               className={`flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${form.dejaPaye ? 'border-amber-400 bg-amber-50' : 'border-gray-200 bg-white hover:border-gray-300'}`}>
               <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${form.dejaPaye ? 'border-amber-500 bg-amber-500 text-white' : 'border-gray-300 bg-white'}`}>
@@ -838,12 +801,44 @@ export default function Besoins() {
             </button>
           </div>
 
-          <div className="rounded-2xl border border-white/55 bg-white/60 p-4 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
+          <PlusDeDetails contenu="Tâche, section du devis, priorité, date souhaitée, téléphone, note, pièces jointes" ouvertAuDepart={!!editing}>
+            <div className="rounded-2xl border border-white/55 bg-white/60 p-4 space-y-3 backdrop-blur-md shadow-[0_10px_30px_-16px_rgba(13,148,136,0.35),inset_0_1px_0_0_rgba(255,255,255,0.55)]">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-teal-700">⚙️ Détails</p>
+            {form.projetId && (
+              <FormGroup label="Tâche" hint="Optionnel : rattacher ce besoin à une tâche précise du projet">
+                <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+                  value={form.tacheId} onChange={(e) => setForm((f) => ({ ...f, tacheId: e.target.value }))}>
+                  <option value="">Aucune tâche précise</option>
+                  {tachesDuProjet.map((t) => <option key={t.id} value={t.id}>{t.titre}</option>)}
+                </select>
+              </FormGroup>
+            )}
+            <FormGroup label="Ouvrage / Section" hint="Optionnel : regroupe ce besoin dans le devis (ex : Cage d'escalier, Acrotère…)">
+              <ChampAutocomplete value={form.section} onChange={(v) => setForm((f) => ({ ...f, section: v }))}
+                suggestions={sectionsDuProjet} placeholder="ex : Cage d'escalier" accent="teal" />
+            </FormGroup>
+              <div className="grid gap-3 sm:grid-cols-2">
+              <FormGroup label="Priorité">
+                <select className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+                  value={form.priorite} onChange={(e) => setForm((f) => ({ ...f, priorite: e.target.value }))}>
+                  {Object.entries(PRIORITES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                </select>
+              </FormGroup>
+              <FormGroup label="Souhaité pour le" hint="Optionnel">
+                <input type="date" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+                  value={form.dateSouhaitee} onChange={(e) => setForm((f) => ({ ...f, dateSouhaitee: e.target.value }))} />
+              </FormGroup>
+              <FormGroup label="Téléphone" hint="Optionnel">
+                <input className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+                  placeholder="ex : 90 00 00 00"
+                  value={form.fournisseurTelephone} onChange={(e) => setForm((f) => ({ ...f, fournisseurTelephone: e.target.value }))} />
+              </FormGroup>
+              </div>
             <FormGroup label="Note" hint="Optionnel">
               <textarea rows={2} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 resize-none"
                 value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
             </FormGroup>
-          </div>
+            </div>
 
           {/* Pièces jointes (devis, facture pro forma…) — bufferisées localement à la
               création (pas encore d'id de besoin), enregistrées avec lui à la sauvegarde
@@ -870,6 +865,7 @@ export default function Besoins() {
               />
             )}
           </div>
+          </PlusDeDetails>
 
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="ghost" onClick={() => setModal(false)}>Annuler</Button>
@@ -971,7 +967,7 @@ export default function Besoins() {
                     </div>
                     <div className="col-span-2 flex justify-end sm:col-span-1 sm:justify-center">
                       <button type="button" onClick={() => retirerLigne(i)} disabled={lot.lignes.length <= 1}
-                        className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30" title="Retirer la ligne">
+                        className="pj-ico pj-rouge" title="Retirer la ligne">
                         <Trash2 size={16} />
                       </button>
                     </div>
@@ -1068,8 +1064,8 @@ export default function Besoins() {
                     placeholder="Observation du PAU sur ce besoin…"
                     className="w-full rounded-lg border border-violet-200 bg-white px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-violet-300 resize-none" />
                   <div className="flex justify-end gap-1.5">
-                    <button onClick={() => setObservationEdit(null)} className="rounded-lg px-2 py-1 text-xs font-semibold text-gray-500 hover:bg-white">Annuler</button>
-                    <button onClick={enregistrerObservation} className="rounded-lg bg-violet-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-violet-700">Enregistrer</button>
+                    <button onClick={() => setObservationEdit(null)} className="pj-pilule pj-pilule--contour pj-gris">Annuler</button>
+                    <button onClick={enregistrerObservation} className="pj-pilule pj-violet">Enregistrer</button>
                   </div>
                 </div>
               ) : b.observationPau ? (

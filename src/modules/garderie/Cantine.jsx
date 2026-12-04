@@ -16,7 +16,7 @@ import { todayStr, genId, formatDateShort } from '../../utils/formatters'
 import { glassModalProps, COULEUR_MODULE } from '../../utils/color'
 import { programmeDuGroupe } from './data'
 import { useGarderieStore } from './store/garderieStore'
-import { journaliersActifsSurDate } from './logic'
+import { journaliersActifsSurDate, peutSupprimerGarderie } from './logic'
 import { removeItem } from '../../core/db'
 
 // Calcule l'âge en mois
@@ -91,7 +91,8 @@ const emptyMenu = (mode) => mode === 'maternelle'
   : { petitDejeuner: '', dejeuner: '', gouter: '', notes: '' }
 
 export default function Cantine() {
-  const { user } = useAuth()
+  const { user, role } = useAuth()
+  const peutSupprimer = peutSupprimerGarderie(user, role)
   const deletedEnfantIds = useGarderieStore((s) => s.deletedEnfantIds)
   const params           = useGarderieStore((s) => s.params)
 
@@ -196,8 +197,10 @@ export default function Cantine() {
     if (!biberonModal) return
     if (!biberonForm.quantite || Number(biberonForm.quantite) <= 0)
       return toast.error('Quantité requise')
-    const id = genId()
+    const ancien = biberonForm.id ? nutrition.find((n) => n.id === biberonForm.id) : null
+    const id = biberonForm.id || genId()
     await setItem('garderie_nutrition', id, {
+      ...(ancien || {}),
       id,
       type: 'biberon',
       enfantId: biberonModal.id,
@@ -209,8 +212,8 @@ export default function Cantine() {
       observation: biberonForm.observation,
       notes: biberonForm.notes
     })
-    audit('garderie', 'BIBERON_ADD', `${biberonModal.prenom} ${biberonModal.nom}`, { quantite: biberonForm.quantite })
-    toast.success(`Biberon enregistré ✓`)
+    audit('garderie', ancien ? 'BIBERON_EDIT' : 'BIBERON_ADD', `${biberonModal.prenom} ${biberonModal.nom}`, { quantite: biberonForm.quantite })
+    toast.success(ancien ? 'Biberon mis à jour ✓' : 'Biberon enregistré ✓')
     setBiberonModal(null)
     setBiberonForm({ heure: new Date().toTimeString().slice(0,5), typeLait: 'artificiel', quantite: '', observation: 'bien', notes: '' })
   }
@@ -218,6 +221,11 @@ export default function Cantine() {
   async function supprimerBiberon(id) {
     await removeItem('garderie_nutrition', id)
     toast.success('Biberon supprimé ✓')
+  }
+
+  async function supprimerMenu() {
+    await removeItem('garderie_menus', menuId)
+    toast.success('Menu supprimé ✓')
   }
 
   // Un menu Garderie et un menu Maternelle du même jour ne doivent jamais se
@@ -455,13 +463,20 @@ export default function Cantine() {
                   </span>
                   Menu du {formatDateShort(dateFiltre)}
                 </h3>
-                {garderieOuverte ? (
-                  <Button variant="outline" onClick={() => setMenuModal({ data: { ...emptyMenu(mode), ...menuDuJour } })}>
-                    <Pencil size={14} /> Modifier
-                  </Button>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-500">🔒 Fermée</span>
-                )}
+                <div className="flex items-center gap-2">
+                  {garderieOuverte ? (
+                    <Button variant="outline" onClick={() => setMenuModal({ data: { ...emptyMenu(mode), ...menuDuJour } })}>
+                      <Pencil size={14} /> Modifier
+                    </Button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-500">🔒 Fermée</span>
+                  )}
+                  {peutSupprimer && (
+                    <Button variant="outline" onClick={supprimerMenu}>
+                      <Trash2 size={14} /> Supprimer
+                    </Button>
+                  )}
+                </div>
               </div>
               <div className={`grid gap-3 p-4 sm:p-5 ${mode === 'maternelle' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
                 {(mode === 'maternelle' ? [
@@ -828,10 +843,22 @@ export default function Cantine() {
                               </div>
                               <div className="flex items-center gap-2">
                                 {b.notes && <span className="text-gray-400 italic truncate max-w-[100px]">{b.notes}</span>}
-                                <button onClick={() => supprimerBiberon(b.id)}
-                                  className="text-red-400 hover:text-red-600">
-                                  <Trash2 size={12} />
-                                </button>
+                                {garderieOuverte && (
+                                  <button title="Modifier"
+                                    onClick={() => {
+                                      setBiberonModal(e)
+                                      setBiberonForm({ id: b.id, heure: b.heure || '', typeLait: b.typeLait || 'artificiel', quantite: String(b.quantite ?? ''), observation: b.observation || 'bien', notes: b.notes || '' })
+                                    }}
+                                    className="text-orange-500 hover:text-orange-700">
+                                    <Pencil size={12} />
+                                  </button>
+                                )}
+                                {peutSupprimer && (
+                                  <button title="Supprimer" onClick={() => supprimerBiberon(b.id)}
+                                    className="text-red-400 hover:text-red-600">
+                                    <Trash2 size={12} />
+                                  </button>
+                                )}
                               </div>
                             </div>
                           )
@@ -868,7 +895,7 @@ export default function Cantine() {
         onClose={() => setBiberonModal(null)}
         size="sm"
         {...glassModalProps('#3b82f6')}
-        title="Nouveau biberon"
+        title={biberonForm.id ? 'Modifier le biberon' : 'Nouveau biberon'}
         footer={
           <>
             <Button variant="outline" onClick={() => setBiberonModal(null)}>Annuler</Button>

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Mail, Send, Loader2, CheckCircle2, TriangleAlert, UserPlus, User, LockKeyhole, AtSign, Phone, Briefcase, Lock, Eye, EyeOff, StickyNote } from 'lucide-react'
 import { soumettreDemandeAcces } from '../core/acces'
+import BoutonPrevenezMoi from './BoutonPrevenezMoi'
 
 const ROUGE = '#BC3C31'
 const TUILE = 'group relative rounded-3xl border border-white/80 bg-white/55 p-3 shadow-[0_10px_22px_-16px_rgba(26,26,26,0.4),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md transition-shadow focus-within:shadow-[0_14px_26px_-14px_rgba(188,60,49,0.45),inset_0_1px_0_rgba(255,255,255,0.95)]'
@@ -89,7 +90,7 @@ export default function DemandeAcces({ onClose }) {
         @media (prefers-reduced-motion: reduce) { .da-panneau, .da-tuile, .da-plie, .da-coche { animation: none; } }
       `}</style>
 
-      <div className="da-panneau relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-[2rem] border border-white/70 bg-white/65 p-4 shadow-[0_30px_70px_-24px_rgba(120,30,20,0.55),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl backdrop-saturate-150 sm:p-5">
+      <div className="da-panneau relative max-h-[92vh] w-full max-w-xl overflow-y-auto overflow-x-hidden rounded-[2rem] border border-white/70 bg-white/65 p-4 shadow-[0_30px_70px_-24px_rgba(120,30,20,0.55),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl backdrop-saturate-150 sm:p-5">
         <span aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full opacity-40 blur-3xl" style={{ background: ROUGE }} />
         <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white/70 to-transparent" />
         <button type="button" onClick={onClose} disabled={occupe} aria-label="Fermer" className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-white hover:text-gray-700 disabled:opacity-40">
@@ -102,7 +103,8 @@ export default function DemandeAcces({ onClose }) {
               <CheckCircle2 size={34} aria-hidden="true" />
             </span>
             <h2 id="da-titre" className="mt-4 text-xl font-black text-gray-800">Demande envoyée</h2>
-            <p className="mx-auto mt-2 max-w-sm text-sm text-gray-600">Votre demande est partie à la RH. Tant qu'elle n'est pas validée, vous n'avez pas encore accès à la plateforme. Dès sa validation, connectez-vous avec l'identifiant <strong>{f.login.trim()}</strong> et votre mot de passe : un message de bienvenue vous attend.</p>
+            <p className="mx-auto mt-2 max-w-sm text-sm text-gray-600">La RH examine votre demande. Une fois acceptée, connectez-vous avec l'identifiant <strong>{f.login.trim()}</strong> et le mot de passe que vous avez choisis.</p>
+            <div className="mx-auto mt-4 max-w-sm"><BoutonPrevenezMoi /></div>
             <button type="button" onClick={onClose} className="mt-6 rounded-2xl px-7 py-2.5 text-sm font-extrabold text-white shadow-[0_14px_26px_-12px_rgba(188,60,49,0.8),inset_0_1px_0_rgba(255,255,255,0.45)]" style={{ background: `linear-gradient(135deg, #d4574b 0%, ${ROUGE} 50%, #8f2a21 100%)` }}>Fermer</button>
           </div>
         ) : (
@@ -119,8 +121,8 @@ export default function DemandeAcces({ onClose }) {
 
             <div className="grid gap-2.5 sm:grid-cols-2">
               {[
-                ['da-nom', 'Nom', User, <input key="i" id="da-nom" className={CHAMP} value={f.nom} onChange={maj('nom')} autoComplete="family-name" placeholder="ex : EDAH" />],
-                ['da-prenom', 'Prénom', User, <input key="i" id="da-prenom" className={CHAMP} value={f.prenom} onChange={maj('prenom')} autoComplete="given-name" placeholder="ex : Josué" />],
+                ['da-nom', 'Nom', User, <input key="i" id="da-nom" className={CHAMP} value={f.nom} onChange={maj('nom')} autoComplete="family-name" placeholder="ex : DOSSOU" />],
+                ['da-prenom', 'Prénom', User, <input key="i" id="da-prenom" className={CHAMP} value={f.prenom} onChange={maj('prenom')} autoComplete="given-name" placeholder="ex : Mireille" />],
                 ['da-login', 'Identifiant souhaité', AtSign, <input key="i" id="da-login" className={CHAMP} value={f.login} onChange={maj('login')} autoComplete="username" autoCapitalize="none" placeholder="ex : prenom.nom" />],
                 ['da-tel', 'Téléphone', Phone, <input key="i" id="da-tel" className={CHAMP} value={f.telephone} onChange={maj('telephone')} inputMode="tel" autoComplete="tel" placeholder="ex : 90 00 00 00" />],
                 ['da-poste', 'Poste', Briefcase, <input key="i" id="da-poste" className={CHAMP} value={f.poste} onChange={maj('poste')} placeholder="ex : Agent de terrain" />]

@@ -10,8 +10,7 @@ import { niveauBilanGlobal, agentEnPlus, roleLabel, peutGererUtilisateurs, canMa
 import { estActif } from '../workflow'
 import { niveauTachesDe } from '../../modules/taches/data'
 import { calculerBadges } from '../nouveautes'
-import { projetsVisibles, scopeParProjets, secteurEffectif } from '../../modules/projet/logic'
-import { SECTEURS as SECTEURS_PROJET } from '../../modules/depense/data'
+import { projetsVisibles, scopeParProjets, secteurEffectif, secteursAExplorer } from '../../modules/projet/logic'
 
 // Secteur unique auquel un rôle cloisonné (chef de projet) travaille — mêmes chantiers
 // que le volet BTP réservé à l'administration. Le menu latéral ne doit lui proposer que
@@ -236,9 +235,10 @@ export default function Sidebar({ open, onClose }) {
   // projets/catégories/tâches s'affichent sur le grand écran (cf. ProjetsExplorer.jsx).
   const secteursMenu = useMemo(() => {
     const projetsVisiblesList = projetsVisibles(projetsDoc, user, role)
+    const tous = secteursAExplorer(projetsVisiblesList)
     const secteurs = PROJET_ROLES_CLOISONNES.includes(role)
-      ? SECTEURS_PROJET.filter((s) => s.id === SECTEUR_CLOISONNE)
-      : SECTEURS_PROJET
+      ? tous.filter((s) => s.id === SECTEUR_CLOISONNE)
+      : tous
     return secteurs.map((s) => {
       const projetsSecteur = projetsVisiblesList.filter((p) => secteurEffectif(p)?.id === s.id)
       const tachesSecteur = scopeParProjets(tachesDoc, projetsSecteur)

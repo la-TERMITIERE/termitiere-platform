@@ -88,6 +88,24 @@ export async function subscribeToPush(user) {
   }
 }
 
+// Abonnement de l'appareil SANS compte (suivi d'une demande d'accès) : rien n'est écrit dans la base d'ici, l'appelant le confie au serveur.
+export async function abonnementDeLAppareil() {
+  if (!pushSupported() || Notification.permission !== 'granted') return null
+  try {
+    // `ready` ne répond jamais s'il n'y a pas de service worker (développement) : on n'attend pas indéfiniment.
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 8000, null))])
+    if (!reg) return null
+    const cle = urlBase64ToUint8Array(VAPID_PUBLIC)
+    let sub = await reg.pushManager.getSubscription()
+    if (sub && !memeCle(sub, cle)) { try { await sub.unsubscribe() } catch { /* ignore */ } sub = null }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: cle })
+    return sub.toJSON()
+  } catch (e) {
+    console.warn('[push] abonnement échoué :', e)
+    return null
+  }
+}
+
 // Retire l'enregistrement d'un abonnement push (appelé à la déconnexion) : sans
 // cela, l'utilisateur suivant sur un poste partagé continuait de recevoir les
 // notifications du précédent. Best effort — ne bloque jamais la déconnexion.

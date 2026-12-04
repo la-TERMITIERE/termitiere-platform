@@ -9,7 +9,7 @@ import { safeKey } from '../../core/users'
 import { formatMoney, formatDateShort } from '../../utils/formatters'
 import { METIERS_PRESTATAIRE, annuairePrestataires } from './prestataire'
 import { useAuthStore } from '../../core/auth'
-import { projetsVisibles, scopeParProjets } from './logic'
+import { projetsVisibles, scopeParProjets, peutSupprimerEgpro } from './logic'
 
 export default function Prestataires() {
   const { data: depensesTous } = useCollection('projet_depenses')
@@ -20,7 +20,7 @@ export default function Prestataires() {
   // Le superviseur consulte tout, mais n'agit sur rien (lecture seule globale).
   const lectureSeule = ['superviseur', 'partenaire'].includes(role)
   // Accès complet pour la secrétaire/l'agent, sauf le retrait de l'annuaire (suppression réservée).
-  const peutSupprimer = !['superviseur', 'partenaire', 'secretaire', 'agent'].includes(role)
+  const peutSupprimer = peutSupprimerEgpro(role)
 
   // Cloisonnement : un chef de projet ne voit que les prestataires de ses projets.
   const projets  = useMemo(() => projetsVisibles(projetsTous, user, role), [projetsTous, user, role])
@@ -102,7 +102,7 @@ export default function Prestataires() {
                     <button
                       onClick={(e) => { e.stopPropagation(); supprimer(p) }}
                       title="Retirer de l'annuaire"
-                      className="flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:border-red-300 hover:bg-red-100"
+                      className="pj-pilule pj-pilule--contour pj-rouge"
                     >
                       <Trash2 size={14} />
                     </button>

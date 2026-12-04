@@ -3,7 +3,7 @@
 import { addItem, updateItem, setItem, removeItem, getAll } from '../../core/db'
 import { notify } from '../../core/notify'
 import { todayStr, genNumero } from '../../utils/formatters'
-import { COL, participants, progressionEquipe, formatJour } from './data'
+import { COL, participants, progressionEquipe, formatJour, equipeDe } from './data'
 
 const MODULE = 'taches'
 export const lienTache = (id) => `/taches/taches?t=${id}`
@@ -26,7 +26,8 @@ export async function creerTache(form, auteur, nbExistantes = 0) {
     rapportRequis: !!form.rapportRequis,
     destUid: form.destUid, destNom: form.destNom, parUid: auteur.uid, parNom: auteur.nom,
     statut: 'À faire', progression: 0, dateCloture: '', lienRapport: '', commentaireChef: '',
-    membres, pieces: form.pieces || [], archivee: false
+    membres, pieces: form.pieces || [], archivee: false,
+    ...(membres.length ? { sousStatutChef: 'À faire', lienRapportChef: '' } : {})
   }
   const id = await addItem(COL.taches, data)
   const vers = participants(data, auteur.uid)
@@ -90,14 +91,15 @@ export async function changerProgression(t, progression, auteur = null) {
 
 // Équipe : chaque membre avance à son rythme ; la tâche se termine quand tous ont terminé.
 export async function changerSousStatut(t, uid, sousStatut, auteur, lienRapport) {
-  const membres = (t.membres || []).map((m) => (m.uid === uid ? { ...m, sousStatut, ...(lienRapport !== undefined ? { lienRapport } : {}) } : m))
-  const progression = progressionEquipe(membres)
-  const tousFinis = membres.length > 0 && membres.every((m) => m.sousStatut === 'Terminé')
-  const patch = { membres, progression }
+  const equipe = equipeDe(t).map((m) => (m.uid === uid ? { ...m, sousStatut, ...(lienRapport !== undefined ? { lienRapport } : {}) } : m))
+  const progression = progressionEquipe(equipe)
+  const tousFinis = equipe.length > 0 && equipe.every((m) => m.sousStatut === 'Terminé')
+  const chef = equipe.find((m) => m.chef)
+  const patch = { membres: equipe.filter((m) => !m.chef), progression, sousStatutChef: chef?.sousStatut || 'À faire', lienRapportChef: chef?.lienRapport || '' }
   if (tousFinis) { patch.statut = 'Terminé'; patch.dateCloture = todayStr() }
   else { if (t.statut === 'Terminé') { patch.statut = 'En cours'; patch.dateCloture = '' } else if (t.statut === 'À faire' && progression > 0) patch.statut = 'En cours' }
   await updateItem(COL.taches, t.id, patch)
-  const nom = membres.find((m) => m.uid === uid)?.nom || ''
+  const nom = equipe.find((m) => m.uid === uid)?.nom || ''
   const versEquipe = tousFinis ? participants(t, auteur.uid) : [t.parUid, t.destUid].filter((u) => u && u !== auteur.uid)
   await prevenir(versEquipe, {
     title: tousFinis ? `Tâche terminée : ${t.titre}` : `Avancement d'équipe : ${t.titre}`,
@@ -110,6 +112,7 @@ export async function renvoyerTache(t, motif, auteur) {
   await updateItem(COL.taches, t.id, {
     statut: 'À faire', progression: 0, dateCloture: '',
     commentaireChef: `🔄 RENVOYÉE par ${auteur.nom} : ${motif}`,
+    sousStatutChef: 'À faire',
     membres: (t.membres || []).map((m) => ({ ...m, sousStatut: 'À faire' }))
   })
   await prevenir(participants(t, auteur.uid).filter((u) => u !== t.parUid), { title: `Tâche renvoyée : ${t.titre}`, body: motif, link: lienTache(t.id), type: 'warning' })
@@ -123,7 +126,9 @@ export async function retournerTache(t, vers, motif, auteur) {
   await updateItem(COL.taches, t.id, {
     destUid: vers.uid, destNom: vers.nom, statut: 'À faire', progression: 0, dateCloture: '', lienRapport: '',
     commentaireChef: `↩ RETOURNÉE par ${auteur.nom} vers ${vers.nom} : ${raison}`, retours,
-    membres: (t.membres || []).map((m) => ({ ...m, sousStatut: 'À faire' }))
+    sousStatutChef: 'À faire', lienRapportChef: '',
+    // Un membre qui devient chef ne doit pas figurer deux fois.
+    membres: (t.membres || []).filter((m) => m.uid !== vers.uid).map((m) => ({ ...m, sousStatut: 'À faire' }))
   })
   const lien = lienTache(t.id)
   // La personne choisie reçoit la tâche ; celui qui l'a confiée apprend le retour et son motif ; l'ancien destinataire est prévenu si c'est la direction qui a retourné.

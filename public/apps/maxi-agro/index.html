@@ -2178,7 +2178,7 @@ const ALIMENTS = [
 const DEFAULT_USERS = [
   { id: 'u1', nom: 'Administrateur', login: 'admin',      pass: 'admin123', role: 'admin' },
   { id: 'u2', nom: 'Contrôleur',     login: 'controleur', pass: 'ctrl123',  role: 'controleur' },
-  { id: 'u3', nom: 'Agent Edah Josué', login: 'agent',    pass: 'agent123', role: 'agent' }
+  { id: 'u3', nom: 'Agent Dossou Mireille', login: 'agent',    pass: 'agent123', role: 'agent' }
 ];
 
 // ========== STORAGE ==========
@@ -4749,7 +4749,7 @@ function loadDemoData() {
     const year = d.getFullYear();
     facturesDemo.push({
       num:`FACT-MA-${year}-${String(idx+1).padStart(6,'0')}`,
-      date:ds, client, agent:'Agent Edah Josué',
+      date:ds, client, agent:'Agent Dossou Mireille',
       lignes, totalHT:HT, remise:sc.remise, tvaPct:0, tva:0, totalTTC:HTnet
     });
   });

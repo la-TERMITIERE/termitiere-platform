@@ -17,8 +17,10 @@ import Badge from '../../shared/ui/Badge'
 import Modal from '../../shared/ui/Modal'
 import { useCollection } from '../../hooks/useFirestore'
 import { formatMoney, formatDateShort } from '../../utils/formatters'
-import { avancementProjet, tachesEnRetard, projetEnRetard, genererAlertes } from './logic'
+import { avancementProjet, tachesEnRetard, projetEnRetard, genererAlertes, avancementMoyenProjets, echeanceDepassee, secteurEffectif } from './logic'
 import { STATUTS_PROJET, SEUILS_DEFAUT } from './data'
+import useDepensesProjet from './useDepensesProjet'
+import CarteProjet from './CarteProjet'
 
 const TEAL  = '#0d9488'
 const GREEN = '#16a34a'
@@ -45,7 +47,7 @@ function Jauge({ pct, label, color = TEAL, size = 88 }) {
 }
 
 // ── Indicateur de santé ───────────────────────────────────────────────────────
-function Sante({ projet, taches, depenses }) {
+function Sante({ projet, taches, depenses, onOuvrir }) {
   const tp       = taches.filter((t) => t.projetId === projet.id)
   const av       = avancementProjet(tp, projet)
   const retard   = projetEnRetard(projet)
@@ -61,29 +63,12 @@ function Sante({ projet, taches, depenses }) {
   if (surBudget) score -= 30
   if (tRetard)   score -= Math.min(30, tRetard * 10)
 
-  const color = score >= 70 ? GREEN : score >= 40 ? AMBER : RED
   const label = score >= 70 ? 'Sain' : score >= 40 ? 'Attention' : 'Critique'
 
   return (
-    <div className="card flex items-center gap-3 px-4 py-3">
-      <div className="w-2 h-10 rounded-full shrink-0" style={{ background: color }} />
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold text-gray-800 text-sm truncate">{projet.nom}</p>
-        <p className="text-xs text-gray-400">
-          {STATUTS_PROJET[projet.statut]?.label || projet.statut}
-          {projet.responsable ? ` · ${projet.responsable}` : ''}
-        </p>
-        <div className="mt-1 flex flex-wrap gap-2 text-[10px]">
-          {retard    && <span className="text-red-500 font-bold">⚠ Retard</span>}
-          {surBudget && <span className="text-amber-500 font-bold">⚠ Budget dépassé</span>}
-          {tRetard > 0 && <span className="text-amber-500">{tRetard} tâche(s) en retard</span>}
-        </div>
-      </div>
-      <div className="flex flex-col items-center shrink-0">
-        <span className="text-lg font-extrabold" style={{ color }}>{av}%</span>
-        <span className="text-[10px] font-semibold" style={{ color }}>{label}</span>
-      </div>
-    </div>
+    <CarteProjet projet={projet} taches={tp} depense={totalDep} voirBudget onOuvrir={onOuvrir}
+      color={secteurEffectif(projet)?.color || '#94a3b8'} secteur={secteurEffectif(projet)?.label}
+      alerte={label === 'Sain' ? '' : label} />
   )
 }
 
@@ -94,7 +79,7 @@ export default function Pilotage() {
   const [detail, setDetail] = useState(null) // { titre, type: 'projets' | 'taches' | 'responsables', liste }
   const { data: projets }  = useCollection('projets')
   const { data: taches }   = useCollection('projet_taches')
-  const { data: depenses } = useCollection('projet_depenses')
+  const depenses = useDepensesProjet()
   const { data: configs }  = useCollection('projet_params')
   const seuils = configs.find((c) => c.id === 'seuils') ?? SEUILS_DEFAUT
 
@@ -121,7 +106,7 @@ export default function Pilotage() {
   const tauxDelai = useMemo(() => {
     const term = projets.filter((p) => p.statut === 'termine')
     if (!term.length) return null
-    const ok = term.filter((p) => !p.dateFin || p.updatedAt <= p.dateFin).length
+    const ok = term.filter((p) => !echeanceDepassee(p.dateFin, p.updatedAt)).length
     return Math.round((ok / term.length) * 100)
   }, [projets])
 
@@ -135,11 +120,7 @@ export default function Pilotage() {
     return Math.round((ok / avecBudget.length) * 100)
   }, [projets, depenses])
 
-  const tauxAvancement = useMemo(() => {
-    if (!actifs.length) return 0
-    const sum = actifs.reduce((s, p) => s + avancementProjet(taches.filter((t) => t.projetId === p.id), p), 0)
-    return Math.round(sum / actifs.length)
-  }, [actifs, taches])
+  const tauxAvancement = useMemo(() => avancementMoyenProjets(actifs, taches), [actifs, taches])
 
   // ── Répartition statuts (donut) ───────────────────────────────────────────
   const statutData = useMemo(() => {
@@ -218,7 +199,8 @@ export default function Pilotage() {
           { id: 'controle', label: '🎯 Contrôle',  sub: 'À traiter maintenant', badge: alertesResume.critiques + alertesResume.avertissements }
         ].map((o) => (
           <button key={o.id} onClick={() => setOnglet(o.id)}
-            className={`relative flex-1 rounded-lg py-2 text-sm font-medium transition-all ${onglet === o.id ? 'bg-white text-teal-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+            data-actif={onglet === o.id}
+            className="puce-verre pj-puce relative flex-1 rounded-xl py-2 text-sm font-bold">
             {o.label}
             {o.badge > 0 && (
               <span className="ml-1.5 rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white">{o.badge}</span>
@@ -245,7 +227,7 @@ export default function Pilotage() {
                       </>
                     )}
                 </p>
-                <p className="text-xs text-gray-400">Retards, dépassements de budget et de tâches : notifiés au responsable du projet et à la direction.</p>
+                <p className="text-xs text-gray-400">Retards : notifiés aux seules personnes concernées. Dépassements : au responsable du projet et à la direction.</p>
                 <p className="mt-0.5 text-[10px] italic text-gray-400">
                   📐 Critique = projet en retard ou budget global dépassé. Avertissement = tâche en dépassement (&gt; 1000 FCFA), tâche en retard, ou projet actif sans tâche terminée depuis 7 jours.
                 </p>
@@ -258,9 +240,10 @@ export default function Pilotage() {
             {!actifs.filter((p) => p.statut !== 'termine').length ? (
               <p className="py-8 text-center text-sm text-gray-400">Aucun projet actif.</p>
             ) : (
-              <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {actifs.filter((p) => p.statut !== 'termine').map((p) => (
-                  <Sante key={p.id} projet={p} taches={taches} depenses={depenses} />
+                  <Sante key={p.id} projet={p} taches={taches} depenses={depenses}
+                    onOuvrir={() => navigate('/projet/projets/liste', { state: { openProjetId: p.id } })} />
                 ))}
               </div>
             )}
@@ -366,17 +349,16 @@ export default function Pilotage() {
           !detail.liste.length ? (
             <p className="py-8 text-center text-sm text-gray-400">Aucun projet.</p>
           ) : (
-            <div className="space-y-2">
-              {detail.liste.map((p) => (
-                <div key={p.id} className="flex items-center justify-between gap-3 rounded-2xl bg-gray-50 px-3 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-gray-700">{p.nom}</p>
-                    <p className="font-mono text-xs text-gray-400">{p.num}</p>
-                    {p.responsable && <p className="text-xs text-gray-400">Resp. {p.responsable}</p>}
-                  </div>
-                  <Badge tone={STATUTS_PROJET[p.statut]?.tone}>{STATUTS_PROJET[p.statut]?.label || p.statut}</Badge>
-                </div>
-              ))}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {detail.liste.map((ancien) => {
+                const p = projets.find((x) => x.id === ancien.id) || ancien
+                return (
+                  <CarteProjet key={p.id} projet={p} to="/projet/projets/liste" etat={{ openProjetId: p.id }}
+                    color={secteurEffectif(p)?.color || '#94a3b8'} secteur={secteurEffectif(p)?.label}
+                    taches={taches.filter((t) => t.projetId === p.id)} voirBudget
+                    depense={depenses.filter((d) => d.projetId === p.id).reduce((s, d) => s + (Number(d.montant) || 0), 0)} />
+                )
+              })}
             </div>
           )
         )}

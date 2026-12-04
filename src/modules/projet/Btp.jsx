@@ -17,9 +17,11 @@ import { updateItem, removeItem } from '../../core/db'
 import { audit } from '../../core/audit'
 import { toast } from '../../core/notifications'
 import { SECTEURS } from '../depense/data'
-import { projetsVisibles, scopeParProjets, secteurEffectif, projetEnRetard, SECTEURS_PROJET } from './logic'
+import { projetsVisibles, scopeParProjets, secteurEffectif, projetEnRetard, SECTEURS_PROJET, totalDepensesParProjet, peutSupprimerEgpro } from './logic'
 import { COULEUR_MODULE } from '../../utils/color'
 import { STATUTS_PROJET, TYPES_PROJET } from './data'
+import useContenuProjet from './useContenuProjet'
+import CarteProjet from './CarteProjet'
 
 const SECTEUR_BTP = 'bat'
 
@@ -48,6 +50,8 @@ const TYPES_BTP = ['construction', 'amenagement']
 //      couvre aussi un `secteurId` EXPLICITEMENT mal renseigné (ex. « bat » posé
 //      par erreur sur un projet agricole), que le cas 1 seul ne détecterait pas —
 //      c'est exactement ce qui faisait apparaître des dépenses MAXI-AGRO en BTP.
+// Un secteur choisi ici est CONFIRMÉ (`secteurConfirme`) : le projet ne revient plus, même si son
+// type ne « colle » pas. Le type « Autre » (valeur par défaut) ne prouve rien et n'est pas signalé.
 function ProjetsAmbigus({ projets }) {
   const [enregistrement, setEnregistrement] = useState(null) // id du projet en cours de sauvegarde
   const corriges = useRef(new Set()) // évite de retraiter le même projet plusieurs fois
@@ -56,8 +60,9 @@ function ProjetsAmbigus({ projets }) {
     return projets
       .map((p) => {
         const secteur = secteurEffectif(p)
+        if (p.secteurId && p.secteurConfirme === p.secteurId) return null
         if (!p.secteurId) return { p, secteur, raison: 'secteur_absent' }
-        if (secteur?.id === SECTEUR_BTP && !TYPES_BTP.includes(p.type)) return { p, secteur, raison: 'type_incoherent' }
+        if (secteur?.id === SECTEUR_BTP && p.type && p.type !== 'autre' && !TYPES_BTP.includes(p.type)) return { p, secteur, raison: 'type_incoherent' }
         // Cas symétrique du précédent : un TYPE clairement BTP (construction/aménagement)
         // mais un secteur qui pointe explicitement ailleurs — un chantier saisi avec le
         // mauvais secteur choisi à la main disparaît sinon complètement de ce volet BTP,
@@ -91,10 +96,13 @@ function ProjetsAmbigus({ projets }) {
     if (!secteurId || enregistrement) return
     setEnregistrement(p.id)
     try {
-      await updateItem('projets', p.id, { secteurId, updatedAt: Date.now() })
+      await updateItem('projets', p.id, { secteurId, secteurConfirme: secteurId, updatedAt: Date.now() })
       const secteur = SECTEURS.find((s) => s.id === secteurId)
       await audit('projet', 'projet_modifie', `${p.nom} : secteur reclassé explicitement en ${secteur?.label || secteurId}`)
       toast.success(`« ${p.nom} » reclassé en ${secteur?.label || secteurId} ✓`)
+    } catch (err) {
+      console.error(err)
+      toast.error(`Le secteur de « ${p.nom} » n'a pas pu être enregistré.`)
     } finally {
       setEnregistrement(null)
     }
@@ -109,12 +117,8 @@ function ProjetsAmbigus({ projets }) {
         <h3 className="text-base font-bold text-amber-900">Projets à reclasser ({ambigus.length})</h3>
       </div>
       <p className="mb-3 text-xs text-amber-700">
-        Trois cas signalés ici : un secteur jamais fixé explicitement (déduit automatiquement du type,
-        potentiellement faux), un projet classé BTP dont le TYPE n'a rien de BTP (ex. agricole/élevage),
-        qui révèle un secteur mal renseigné À LA MAIN, comme les dépenses MAXI-AGRO qui remontaient à tort
-        dans les dépenses BTP : ou l'inverse : un TYPE clairement BTP (construction/aménagement) classé
-        dans un autre secteur, qui le rend invisible du volet Chantiers ci-dessous. Choisis le bon secteur
-        pour chacun.
+        Le secteur de ces projets semble absent ou ne correspond pas à leur type. Choisis le bon secteur
+        (même s'il est déjà affiché) : le projet quitte alors cette liste.
       </p>
       <div className="space-y-2">
         {ambigus.map(({ p, secteur, raison }) => {
@@ -161,6 +165,7 @@ const ONGLETS = [
 export default function Btp() {
   const navigate = useNavigate()
   const { user, role } = useAuthStore()
+  const refusSuppression = useContenuProjet()
   const [onglet, setOnglet] = useState('chantiers')
   const [detailProjet, setDetailProjet] = useState(null)
   const { data: projetsTous } = useCollection('projets')
@@ -169,7 +174,11 @@ export default function Btp() {
   const { data: depensesProjetTous } = useCollection('projet_depenses')
   const { data: depenseDepensesTous } = useCollection('depense_depenses')
 
+  const depenseParProjet = useMemo(() => totalDepensesParProjet(depensesProjetTous, depenseDepensesTous), [depensesProjetTous, depenseDepensesTous])
+
   async function supprimerChantier(p) {
+    const refus = refusSuppression(p)
+    if (refus) { toast.error(refus); return }
     if (!window.confirm(`Supprimer le projet "${p.nom}" ?`)) return
     await removeItem('projets', p.id)
     // Les notifications d'alerte (retard, budget dépassé…) référencent ce projet —
@@ -206,9 +215,9 @@ export default function Btp() {
 
       {/* Barre d'onglets — Chantiers à gauche, Dépenses à droite, une couleur
           distincte par volet */}
-      <PillTabs active={onglet} onChange={setOnglet} accent={COULEUR_MODULE.projet}
+      <PillTabs taille="sm" active={onglet} onChange={setOnglet} accent={COULEUR_MODULE.projet}
         tabs={ONGLETS.map((o) => ({
-          id: o.id, label: <><o.icon size={16} /> {o.label}</>,
+          id: o.id, label: o.label, icone: o.icon,
           accent: o.id === 'chantiers' ? COULEUR_MODULE.projet : o.id === 'depenses' ? '#B45309' : '#7c3aed'
         }))} />
 
@@ -239,43 +248,25 @@ export default function Btp() {
                 Aucun chantier (secteur MAXI BAT) enregistré pour l'instant.
               </p>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {projetsBtp.map((p) => {
-                  const statut = STATUTS_PROJET[p.statut] || STATUTS_PROJET.planification
-                  const nbTaches = tachesBtp.filter((t) => t.projetId === p.id).length
-                  return (
-                    <Link key={p.id} to={`/projet/projets/${SECTEUR_BTP}/${p.id}`}
-                      className="group relative flex items-center gap-3 overflow-hidden rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg">
-                      <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: '#0d9488' }} />
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: '#0d9488' }}>
-                        <HardHat size={18} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-bold text-gray-900">{p.nom}</p>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                          <Badge tone={statut.tone}>{statut.label}</Badge>
-                          {projetEnRetard(p) && <Badge tone="danger">⏰ En retard</Badge>}
-                          <span className="text-xs text-gray-400">{nbTaches} tâche{nbTaches > 1 ? 's' : ''}</span>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1" onClick={(e) => { e.preventDefault(); e.stopPropagation() }}>
-                        <button onClick={() => setDetailProjet(p)}
-                          title="Voir les détails (budget / dépenses)" className="rounded-lg border border-gray-200 bg-gray-50 p-1.5 text-gray-500 transition-colors hover:border-gray-300 hover:bg-gray-100">
-                          <Info size={15} />
-                        </button>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {projetsBtp.map((p) => (
+                  <CarteProjet key={p.id} projet={p} to={`/projet/projets/${SECTEUR_BTP}/${p.id}`}
+                    color={SECTEURS.find((s) => s.id === SECTEUR_BTP)?.color || '#0d9488'}
+                    taches={tachesBtp.filter((t) => t.projetId === p.id)}
+                    depense={depenseParProjet[p.id] || 0} voirBudget={role !== 'agent'}
+                    actions={(
+                      <>
+                        <button onClick={() => setDetailProjet(p)} title="Voir les détails (budget / dépenses)"
+                          aria-label="Voir les détails" className="pj-ico pj-gris"><Info size={15} /></button>
                         <button onClick={() => navigate('/projet/projets/liste', { state: { openEditProjetId: p.id } })}
-                          title="Modifier" className="rounded-lg border border-teal-200 bg-teal-50 p-1.5 text-teal-600 transition-colors hover:border-teal-300 hover:bg-teal-100">
-                          <Pencil size={15} />
-                        </button>
-                        <button onClick={() => supprimerChantier(p)}
-                          title="Supprimer" className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 transition-colors hover:border-red-300 hover:bg-red-100">
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                      <ChevronRight size={18} className="shrink-0 text-gray-300 transition-transform group-hover:translate-x-1" />
-                    </Link>
-                  )
-                })}
+                          title="Modifier" aria-label="Modifier" className="pj-ico pj-teal"><Pencil size={15} /></button>
+                        {peutSupprimerEgpro(role) && (
+                          <button onClick={() => supprimerChantier(p)} title="Supprimer" aria-label="Supprimer"
+                            className="pj-ico pj-rouge"><Trash2 size={15} /></button>
+                        )}
+                      </>
+                    )} />
+                ))}
               </div>
             )}
           </div>

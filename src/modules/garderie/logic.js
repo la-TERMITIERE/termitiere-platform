@@ -1,4 +1,10 @@
 // Logique métier du module Garderie.
+import { isFullAccessRole, actionAutorisee } from '../../core/roles'
+
+// Supprimer dans la Garderie : réservé aux membres de l'administration (et pas à un compte limité en lecture sur ce module).
+// Le Super-administrateur et l'Administrateur ne suppriment rien dans la Garderie (demande du 04/12/2026).
+const SANS_SUPPRESSION = ['super_admin', 'admin']
+export const peutSupprimerGarderie = (user, role) => isFullAccessRole(role) && !SANS_SUPPRESSION.includes(role) && actionAutorisee(user?.droitsModules, 'garderie', 'supprimer', role)
 
 // Calcule l'âge en années et mois à partir d'une date de naissance (YYYY-MM-DD).
 export function calcAge(dateNaissance) {

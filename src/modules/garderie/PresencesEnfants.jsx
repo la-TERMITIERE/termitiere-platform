@@ -10,7 +10,7 @@ import Select from '../../shared/forms/Select'
 import { useCollection } from '../../hooks/useFirestore'
 import { useAuth } from '../../hooks/useAuth'
 import { useNavigate } from 'react-router-dom'
-import { setItem } from '../../core/db'
+import { setItem, removeItem } from '../../core/db'
 import { audit } from '../../core/audit'
 import { toast } from '../../core/notifications'
 import { notify } from '../../core/notify'
@@ -18,7 +18,7 @@ import { todayStr, genId, formatDateShort } from '../../utils/formatters'
 import { glassModalProps, COULEUR_MODULE, icone3D } from '../../utils/color'
 import { GROUPES_AGE, STATUTS_PRESENCE, programmeDuGroupe } from './data'
 import { useGarderieStore } from './store/garderieStore'
-import { journaliersActifsSurDate, enfantsSansRenouvellement } from './logic'
+import { journaliersActifsSurDate, enfantsSansRenouvellement, peutSupprimerGarderie } from './logic'
 import { exportRapportExcel } from '../../utils/excelReport'
 
 const heureNow = () => new Date().toTimeString().slice(0, 5)
@@ -41,7 +41,8 @@ function calcDuree(debut, fin) {
 }
 
 export default function PresencesEnfants() {
-  const { user } = useAuth()
+  const { user, role } = useAuth()
+  const peutSupprimer = peutSupprimerGarderie(user, role)
   const navigate = useNavigate()
   const { data: enfants }     = useCollection('garderie_enfants')
   const { data: presences }   = useCollection('garderie_presences')
@@ -105,6 +106,13 @@ export default function PresencesEnfants() {
   function majCache(enfantId, data) {
     const key = presKey(enfantId, dateFiltre)
     setCache((prev) => ({ ...prev, [key]: { ...(prev[key] || {}), ...data } }))
+  }
+
+  // Efface le pointage du jour affiché (clé du cache : enfant inscrit ou journalier).
+  async function supprimerPresence(presence, cle, nom) {
+    await removeItem('garderie_presences', presence.id || cle)
+    setCache((prev) => { const next = { ...prev }; delete next[cle]; return next })
+    toast.success(`Pointage de ${nom} supprimé ✓`)
   }
 
   const enfantsActifs = useMemo(
@@ -697,6 +705,10 @@ export default function PresencesEnfants() {
                         <Badge tone={STATUTS_PRESENCE[p.statut]?.tone}>
                           {STATUTS_PRESENCE[p.statut]?.label}
                         </Badge>
+                        {peutSupprimer && (
+                          <button onClick={() => supprimerPresence(p, presKey(e.id, dateFiltre), e.prenom)}
+                            className="text-[10px] text-gray-400 hover:text-red-600 underline">supprimer</button>
+                        )}
                       </div>
                     ) : (
                       <div className="flex flex-col items-center gap-1">
@@ -802,6 +814,10 @@ export default function PresencesEnfants() {
                         {pJo?.statut ? (
                           <Badge tone={STATUTS_PRESENCE[pJo.statut]?.tone}>{STATUTS_PRESENCE[pJo.statut]?.label}</Badge>
                         ) : <Badge tone="neutral">Non pointé</Badge>}
+                        {peutSupprimer && pJo && (
+                          <button onClick={() => supprimerPresence(pJo, presKeyJo(jo.id, dateFiltre), jo.prenom)}
+                            className="mt-1 block mx-auto text-[10px] text-gray-400 hover:text-red-600 underline">supprimer</button>
+                        )}
                       </td>
                     </tr>
                   )

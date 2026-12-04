@@ -6,7 +6,7 @@ import BandeauVolet, { BoutonBande, OngletsBande } from '../../shared/ui/Bandeau
 import EtatVide from '../../shared/ui/EtatVide'
 import { useCollection } from '../../hooks/useFirestore'
 import { todayStr } from '../../utils/formatters'
-import { COL, COULEUR, STATUTS, COULEUR_STATUT, PRIORITES, estArchivee, estDestinataire, estMembre, estAuteur, statutAffiche, libelleEcheance, enRetard, trierParEcheance, voitToutesLesTaches, formatJour } from './data'
+import { COL, COULEUR, STATUTS, COULEUR_STATUT, PRIORITES, estArchivee, estDestinataire, estMembre, estAuteur, statutAffiche, libelleEcheance, enRetard, trierParEcheance, voitToutesLesTaches, formatJour, suiviTache } from './data'
 import { useMoi, useTaches, usePersonnel } from './hooks'
 import { PastilleStatut, PastillePriorite, Barre, Pers, PileAvatars } from './ui'
 import { categoriesUtilisees, normaliser } from './outils'
@@ -42,7 +42,7 @@ export default function Taches() {
   const vivantes = useMemo(() => toutes.filter((t) => !estArchivee(t, jour)), [toutes, jour])
   const duSecteur = (t) => !secteur || personnel.find((p) => p.uid === t.destUid)?.secteur === secteur
   const secteurs = useMemo(() => [...new Set(personnel.map((p) => p.secteur).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')), [personnel])
-  const dansPortee = useMemo(() => filtrerParPeriode(vivantes, periode).filter(duSecteur).filter((t) => portee === 'toutes' ? direction : portee === 'confiees' ? estAuteur(t, moi) : (estDestinataire(t, moi) || estMembre(t, moi))), [vivantes, portee, direction, moi, periode.mode, periode.from, periode.to, secteur, personnel])
+  const dansPortee = useMemo(() => filtrerParPeriode(vivantes, periode).filter(duSecteur).filter((t) => portee === 'toutes' ? direction : portee === 'confiees' ? estAuteur(t, moi) && (t.destUid !== moi || (t.membres || []).length > 0) : (estDestinataire(t, moi) || estMembre(t, moi))), [vivantes, portee, direction, moi, periode.mode, periode.from, periode.to, secteur, personnel])
   const compteurs = useMemo(() => Object.fromEntries(FILTRES_STATUT.map((s) => [s, s === 'Tous' ? dansPortee.length : dansPortee.filter((t) => statutAffiche(t, jour) === s).length])), [dansPortee, jour])
 
   const liste = useMemo(() => {
@@ -127,6 +127,7 @@ export default function Taches() {
                     <span className="flex-1"><Barre valeur={t.progression} /></span>
                     <span className="w-9 text-right text-[11px] font-extrabold text-gray-500">{t.progression || 0}%</span>
                   </span>
+                  {suiviTache(t, moi) && <span className="mt-1 block text-[11px] font-bold text-gray-500">{suiviTache(t, moi)}</span>}
                   <span className="mt-2 flex items-center gap-3 text-[11px] text-gray-400">
                     {(t.membres || []).length > 0 && <span className="inline-flex items-center gap-1.5"><Users size={12} /><PileAvatars noms={t.membres.map((m) => m.nom)} max={3} /></span>}
                     {nbMessages[t.id] > 0 && <span className="inline-flex items-center gap-1"><MessageSquare size={12} />{nbMessages[t.id]}</span>}

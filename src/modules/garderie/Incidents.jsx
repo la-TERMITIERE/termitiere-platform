@@ -12,7 +12,8 @@ import Select from '../../shared/forms/Select'
 import FiltrePeriode from '../../shared/ui/FiltrePeriode'
 import { useCollection } from '../../hooks/useFirestore'
 import { useAuth } from '../../hooks/useAuth'
-import { setItem } from '../../core/db'
+import { setItem, removeItem } from '../../core/db'
+import { peutSupprimerGarderie } from './logic'
 import { audit } from '../../core/audit'
 import { toast } from '../../core/notifications'
 import { notify } from '../../core/notify'
@@ -78,7 +79,8 @@ function emptyCarnet() {
 }
 
 export default function Incidents() {
-  const { user } = useAuth()
+  const { user, role } = useAuth()
+  const peutSupprimer = peutSupprimerGarderie(user, role)
   const { data: incidents }    = useCollection('garderie_incidents')
   const { data: soins }        = useCollection('garderie_soins')
   const { data: enfants }      = useCollection('garderie_enfants')
@@ -190,6 +192,17 @@ export default function Incidents() {
       toast.success('Incident mis à jour ✓')
     }
     setModalIncident(null)
+  }
+
+  // La fenêtre du motif et le journal sont gérés par removeItem ; une annulation n'enregistre rien.
+  async function supprimerIncident(i) {
+    await removeItem('garderie_incidents', i.id)
+    toast.success('Incident supprimé ✓')
+  }
+
+  async function supprimerSoin(s) {
+    await removeItem('garderie_soins', s.id)
+    toast.success('Soin supprimé ✓')
   }
 
   async function marquerResolu(i) {
@@ -359,8 +372,13 @@ export default function Incidents() {
     setCarnetModal((m) => ({ ...m, autres: (m.autres || []).filter((a) => a.id !== id) }))
   }
 
+  const vaccinEnregistre = (id) => (carnetParEnfant[carnetModal?.enfantId]?.autres || []).some((x) => x.id === id)
+
   async function handleSaveCarnet() {
     if (carnetSaving || !carnetModal) return
+    // Vider le nom d'un vaccin déjà enregistré reviendrait à le supprimer.
+    const efface = (carnetModal.autres || []).some((a) => !a.label.trim() && vaccinEnregistre(a.id))
+    if (efface && !peutSupprimer) return toast.error('Seule l\'administration peut supprimer un vaccin enregistré')
     setCarnetSaving(true)
     try {
       await setItem('garderie_vaccinations', carnetModal.enfantId, {
@@ -555,7 +573,11 @@ export default function Incidents() {
                           className="rounded px-2 py-1 text-xs text-green-600 hover:bg-green-50 font-semibold">Résolu</button>
                       )}
                       <button onClick={() => setModalIncident({ data: { ...emptyIncident(), ...i }, isNew: false, id: i.id })}
-                        className="rounded px-2 py-1 text-xs text-orange-600 hover:bg-orange-50 font-semibold">Éditer</button>
+                        className="rounded px-2 py-1 text-xs text-orange-600 hover:bg-orange-50 font-semibold">Modifier</button>
+                      {peutSupprimer && (
+                        <button onClick={() => supprimerIncident(i)}
+                          className="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50 font-semibold">Supprimer</button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -667,8 +689,14 @@ export default function Incidents() {
                   )}
                 </td>
                 <td className="px-3 py-2">
-                  <button onClick={() => setModalSoin({ data: { ...emptySoin(), ...s }, isNew: false, id: s.id })}
-                    className="rounded px-2 py-1 text-xs text-orange-600 hover:bg-orange-50 font-semibold">Éditer</button>
+                  <div className="flex gap-1">
+                    <button onClick={() => setModalSoin({ data: { ...emptySoin(), ...s }, isNew: false, id: s.id })}
+                      className="rounded px-2 py-1 text-xs text-orange-600 hover:bg-orange-50 font-semibold">Modifier</button>
+                    {peutSupprimer && (
+                      <button onClick={() => supprimerSoin(s)}
+                        className="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50 font-semibold">Supprimer</button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -980,8 +1008,10 @@ export default function Incidents() {
                     <div className="grid grid-cols-[1fr_auto] gap-2 items-start">
                       <Input value={a.label} onChange={(e) => setVaccinPersonnaliseChamp(a.id, 'label', e.target.value)}
                         placeholder="Nom du vaccin (ex: Fièvre typhoïde)" />
-                      <button type="button" onClick={() => supprimerVaccinPersonnalise(a.id)}
-                        className="rounded p-2 text-red-500 hover:bg-red-50"><X size={14} /></button>
+                      {(peutSupprimer || !vaccinEnregistre(a.id)) && (
+                        <button type="button" title="Supprimer ce vaccin" onClick={() => supprimerVaccinPersonnalise(a.id)}
+                          className="rounded p-2 text-red-500 hover:bg-red-50"><X size={14} /></button>
+                      )}
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <Input type="date" value={a.date} onChange={(e) => setVaccinPersonnaliseChamp(a.id, 'date', e.target.value)} />

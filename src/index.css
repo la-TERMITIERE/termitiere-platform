@@ -804,3 +804,88 @@ html.dark .onglet-verre:not([data-actif="true"]):hover { background: rgba(255,25
   .kpi-icone, .kpi-icone > svg { animation: none; }
   .group:hover .kpi-icone { transform: none; }
 }
+
+
+/* ===== E-G.Pro : boutons en verre turquoise =====
+   .pj-ico = bouton à icône d'une ligne ; .pj-pilule = petite action avec texte ; .pj-puce = filtre ou onglet (avec .puce-verre).
+   La couleur vient de --c (.pj-teal, .pj-rouge…). `.projet-boutons` habille les boutons partagés du module. */
+.pj-teal { --c: #0d9488; } .pj-rouge { --c: #dc2626; } .pj-vert { --c: #16a34a; } .pj-gris { --c: #64748b; }
+.pj-violet { --c: #7c3aed; } .pj-cyan { --c: #0891b2; } .pj-ambre { --c: #d97706; }
+.pj-ico, .pj-pilule {
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s ease, background-color .2s ease, color .2s ease, border-color .2s ease, filter .2s ease;
+}
+.pj-ico {
+  min-width: 2rem; min-height: 2rem; padding: .4rem; border-radius: .8rem; color: var(--c);
+  background: linear-gradient(160deg, #fff 0%, color-mix(in srgb, var(--c) 13%, #fff) 100%);
+  border: 1px solid color-mix(in srgb, var(--c) 26%, #fff);
+  box-shadow: 0 8px 14px -10px color-mix(in srgb, var(--c) 85%, #000), inset 0 1px 0 #fff;
+}
+.pj-ico--mini { min-width: 1.5rem; min-height: 1.5rem; padding: .2rem; border-radius: .55rem; }
+.pj-ico:hover:not(:disabled), .pj-ico[data-actif="true"] {
+  color: #fff; border-color: color-mix(in srgb, var(--c) 60%, #fff);
+  background: linear-gradient(160deg, var(--c), color-mix(in srgb, var(--c) 72%, #000));
+  box-shadow: 0 12px 18px -10px var(--c), inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -2px 0 rgba(0, 0, 0, .14);
+}
+.pj-ico:hover:not(:disabled) { transform: translateY(-2px); }
+.pj-pilule {
+  gap: .3rem; padding: .35rem .8rem; border-radius: 9999px; font-size: .72rem; font-weight: 800; line-height: 1.1rem; color: #fff;
+  background-image: linear-gradient(165deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .05) 48%, rgba(0, 0, 0, .16) 100%);
+  border: 1px solid rgba(255, 255, 255, .55);
+  box-shadow: 0 10px 16px -10px color-mix(in srgb, var(--c, #334155) 85%, #000), inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -2px 0 rgba(0, 0, 0, .14);
+}
+.pj-pilule:is(.pj-teal, .pj-rouge, .pj-vert, .pj-gris, .pj-violet, .pj-cyan, .pj-ambre) { background-color: var(--c); }
+.pj-pilule--grande { padding: .5rem 1rem; font-size: .76rem; }
+.pj-pilule:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.07); }
+.pj-pilule.pj-pilule--contour {
+  color: color-mix(in srgb, var(--c) 80%, #000); border-color: color-mix(in srgb, var(--c) 38%, #fff);
+  background-color: transparent; background-image: linear-gradient(160deg, rgba(255, 255, 255, .92), color-mix(in srgb, var(--c) 12%, #fff));
+  box-shadow: 0 8px 14px -10px color-mix(in srgb, var(--c) 85%, #000), inset 0 1px 0 #fff;
+}
+.pj-pilule.pj-pilule--contour:hover:not(:disabled) { background-image: linear-gradient(160deg, #fff, color-mix(in srgb, var(--c) 22%, #fff)); border-color: color-mix(in srgb, var(--c) 65%, #fff); filter: none; }
+.pj-ico:active:not(:disabled), .pj-pilule:active:not(:disabled) { transform: scale(.92); transition-duration: .08s; }
+.pj-ico:disabled, .pj-pilule:disabled { opacity: .45; cursor: not-allowed; }
+.pj-ico:focus-visible, .pj-pilule:focus-visible { outline: 2px solid var(--c, #0d9488); outline-offset: 2px; }
+.puce-verre.pj-puce { --puce: #0d9488; }
+html.dark .puce-verre[data-actif="true"] { background: linear-gradient(160deg, var(--puce), color-mix(in srgb, var(--puce) 76%, #000)); color: #fff; }
+html.dark .pj-ico:not(:hover):not([data-actif="true"]) { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); box-shadow: none; color: color-mix(in srgb, var(--c) 65%, #fff); }
+html.dark .pj-pilule.pj-pilule--contour { background-image: none; background-color: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .16); color: color-mix(in srgb, var(--c) 55%, #fff); box-shadow: none; }
+
+/* Boutons partagés du module : pleins en relief, contours en verre dépoli turquoise */
+.projet-boutons [data-bouton] { --pj: #0d9488; letter-spacing: .01em; transition: transform .26s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s ease, background-color .2s ease, border-color .2s ease; }
+.projet-boutons .bv-onde { display: block; position: absolute; border-radius: 9999px; pointer-events: none; transform: scale(0); opacity: .55; background: radial-gradient(circle, rgba(255,255,255,.85) 0%, rgba(255,255,255,.35) 45%, transparent 70%); animation: bv-onde-clic .65s ease-out forwards; }
+.projet-boutons [data-bouton="primary"], .projet-boutons [data-bouton="success"], .projet-boutons [data-bouton="danger"],
+.projet-boutons [data-bouton="warning"], .projet-boutons [data-bouton="secondary"] {
+  background-image: linear-gradient(165deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,.06) 48%, rgba(0,0,0,.16) 100%);
+  border-color: rgba(255,255,255,.55); border-radius: 14px;
+  box-shadow: 0 14px 24px -12px rgba(15,23,42,.55), 0 2px 0 rgba(255,255,255,.4) inset, 0 -2px 0 rgba(0,0,0,.16) inset;
+}
+.projet-boutons [data-bouton="primary"] { background-color: var(--pj); box-shadow: 0 14px 24px -12px color-mix(in srgb, var(--pj) 80%, #000), 0 2px 0 rgba(255,255,255,.4) inset, 0 -2px 0 rgba(0,0,0,.16) inset; }
+.projet-boutons [data-bouton="primary"]:hover:not(:disabled) { background-color: #0fa597; }
+.projet-boutons [data-bouton="outline"] {
+  border: 1px solid rgba(13,148,136,.38); border-radius: 14px; color: #0f766e;
+  background: linear-gradient(160deg, rgba(255,255,255,.86), rgba(204,251,241,.55));
+  -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: 0 10px 20px -12px rgba(13,148,136,.65), 0 1px 0 rgba(255,255,255,1) inset;
+}
+.projet-boutons [data-bouton="outline"]:hover:not(:disabled) { background: linear-gradient(160deg, rgba(255,255,255,.96), rgba(153,246,228,.65)); border-color: rgba(13,148,136,.6); }
+.projet-boutons [data-bouton="ghost"] { border-radius: 14px; color: #0f766e; }
+.projet-boutons [data-bouton="ghost"]:hover:not(:disabled) { background: rgba(13,148,136,.12); }
+.projet-boutons [data-bouton]:active:not(:disabled) { transform: scale(.93); transition-duration: .08s; }
+.projet-boutons [data-bouton]:focus-visible { outline: 3px solid rgba(13,148,136,.45); outline-offset: 2px; }
+html.dark .projet-boutons [data-bouton="outline"] { background: rgba(255,255,255,.06); border-color: rgba(94,234,212,.3); color: #99f6e4; box-shadow: none; }
+html.dark .projet-boutons [data-bouton="ghost"] { color: #99f6e4; }
+/* Sur une bande colorée : verre blanc ; bouton de création (icône +) en blanc plein */
+.projet-boutons .btn-glass[data-bouton] {
+  background: rgba(255,255,255,.22) !important; border: 1px solid rgba(255,255,255,.6) !important; color: #fff !important; border-radius: 1rem !important;
+  box-shadow: 0 10px 20px -12px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.55) !important;
+}
+.projet-boutons .btn-glass[data-bouton]:hover:not(:disabled) { background: rgba(255,255,255,.36) !important; border-color: #fff !important; }
+.projet-boutons .btn-glass[data-bouton]:has(.lucide-plus) { background: #fff !important; color: #0f766e !important; border-color: #fff !important; box-shadow: 0 14px 24px -12px rgba(0,0,0,.6), 0 0 0 4px rgba(255,255,255,.22) !important; }
+.projet-boutons .btn-glass[data-bouton]:has(.lucide-plus):hover:not(:disabled) { background: #f0fdfa !important; }
+.projet-boutons .band-pills button[class*="bg-primary"] { color: #0f766e !important; box-shadow: 0 8px 16px -10px rgba(0,0,0,.6); font-weight: 800; }
+@media (prefers-reduced-motion: reduce) {
+  .projet-boutons .bv-onde { display: none; }
+  .pj-ico, .pj-pilule, .projet-boutons [data-bouton] { transition: none; }
+  .pj-ico:hover:not(:disabled), .pj-ico:active:not(:disabled), .pj-pilule:hover:not(:disabled), .pj-pilule:active:not(:disabled), .projet-boutons [data-bouton]:active:not(:disabled) { transform: none; }
+}

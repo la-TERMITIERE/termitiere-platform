@@ -12,7 +12,7 @@ import { toast } from '../../core/notifications'
 import { useCollection } from '../../hooks/useFirestore'
 import { todayStr } from '../../utils/formatters'
 import {
-  COL, COULEUR, STATUTS, COULEUR_STATUT, estArchivee, estDestinataire, estChefEquipe, estMembre, libelleEcheance, formatJour,
+  COL, COULEUR, STATUTS, COULEUR_STATUT, estArchivee, estDestinataire, estChefEquipe, estMembre, equipeDe, libelleEcheance, formatJour,
   peutModifierLaTache, peutChangerLeStatut, peutRenvoyerLaTache, peutRetournerLaTache, peutSupprimerTache, niveauTaches
 } from './data'
 import { changerStatut, changerProgression, changerSousStatut, renvoyerTache, retournerTache, archiverTache, supprimerTache, ajouterPiece, retirerPiece, envoyerMessage, supprimerMessage, apprecierTache, commenterSaTache } from './actions'
@@ -141,7 +141,7 @@ export default function TacheDetail({ tache: t, onClose, onModifier }) {
             <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-gray-500"><Users size={13} /> Équipe <span className="ml-auto text-sm font-black normal-case" style={{ color: COULEUR }}>{t.progression || 0}%</span></p>
             <Barre valeur={t.progression} hauteur="h-2.5" />
             <ul className="mt-3 space-y-2">
-              {(t.membres || []).map((m) => {
+              {equipeDe(t).map((m) => {
                 const moiMembre = m.uid === moi
                 const peut = !archivee && (moiMembre || estChefEquipe(t, moi) || niveauTaches(role) === 'chef' || t.parUid === moi)
                 return (
@@ -250,7 +250,7 @@ export default function TacheDetail({ tache: t, onClose, onModifier }) {
             <Button onClick={envoyer} disabled={!texte.trim()} style={{ backgroundColor: COULEUR }} aria-label="Envoyer"><Send size={16} /></Button>
           </div>
         </div>
-        {(t.membres || []).length > 0 && <div className="flex items-center gap-2 text-xs text-gray-500"><PileAvatars noms={(t.membres || []).map((m) => m.nom)} /> {(t.membres || []).length} membre(s) dans l'équipe</div>}
+        {equipe && <div className="flex items-center gap-2 text-xs text-gray-500"><PileAvatars noms={equipeDe(t).map((m) => m.nom)} /> {equipeDe(t).length} membre(s) dans l'équipe, chef compris</div>}
       </div>
     </Modal>
   )

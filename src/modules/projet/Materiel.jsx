@@ -6,8 +6,11 @@
 // (livraison) augmente le stock, chaque sortie (utilisation) le diminue. Le
 // stock actuel = somme des entrées − somme des sorties (jamais négatif).
 import { useState, useMemo, useEffect } from 'react'
-import { Plus, Pencil, Trash2, Wrench, CheckCircle2, AlertTriangle, XCircle, RotateCcw, PlusCircle, MinusCircle, Ban, Warehouse, ChevronRight, ArrowLeft, FileSpreadsheet } from 'lucide-react'
+import { Plus, Pencil, Trash2, Wrench, CheckCircle2, AlertTriangle, XCircle, RotateCcw, PlusCircle, MinusCircle, Ban, Warehouse, ChevronRight, FileSpreadsheet, Package, Truck, HardHat, Box } from 'lucide-react'
 import Card from '../../shared/ui/Card'
+import PillTabs from '../../shared/ui/PillTabs'
+import BandeauVolet, { BoutonBande } from '../../shared/ui/BandeauVolet'
+import ChampRecherche, { correspond } from '../../shared/ui/ChampRecherche'
 import Badge from '../../shared/ui/Badge'
 import Button from '../../shared/ui/Button'
 import Modal from '../../shared/ui/Modal'
@@ -19,10 +22,11 @@ import { useAuth } from '../../hooks/useAuth'
 import { audit } from '../../core/audit'
 import { toast } from '../../core/notifications'
 import { formatDateShort, formatDateTime, todayStr } from '../../utils/formatters'
-import { canExportExcel } from '../../core/roles'
+import { canExportExcel, isReadOnlyRole } from '../../core/roles'
 import { exportRapportExcel } from '../../utils/excelReport'
 import { marquerVoletVu } from './vues'
-import { projetsVisibles, scopeParProjetsOuGlobal, parCreationDesc } from './logic'
+import { projetsVisibles, scopeParProjetsOuGlobal, parCreationDesc, peutSupprimerEgpro } from './logic'
+import CartesSecteur, { EnTeteChoix, grouperParSecteur, idSecteur, SANS_SECTEUR } from './CartesSecteur'
 
 const CATEGORIES_MATERIEL = [
   { id: 'consommable',     label: 'Consommable (ciment, sable…)' },
@@ -52,6 +56,12 @@ const VIDE = {
 }
 
 const VIDE_MAGASIN = { projetId: '', nom: '', description: '' }
+
+const ICONES_CATEGORIE = { consommable: Package, outillage: Wrench, vehicule: Truck, gros_equipement: HardHat, autre: Box }
+const MAGASIN_COULEUR = '#0e7490'
+// Carte d'entrée pour les magasins sans projet.
+const DEPOTS = 'depots'
+const STYLE_FILTRE = 'min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400'
 
 // Pseudo-magasin — regroupe le matériel hérité d'avant l'introduction des
 // magasins (jamais classé) afin qu'il reste visible plutôt que de disparaître.
@@ -86,7 +96,7 @@ export default function Materiel() {
   const { user, role } = useAuth()
   // Le superviseur crée/modifie/suit le matériel, mais ne supprime rien.
   // Accès complet pour la secrétaire/l'agent, sauf la suppression (réservée).
-  const peutSupprimer = !['superviseur', 'partenaire', 'secretaire', 'agent'].includes(role)
+  const peutSupprimer = peutSupprimerEgpro(role)
   useEffect(() => { marquerVoletVu(user?.uid, 'projetMateriel') }, [user?.uid])
 
   // Cloisonnement : un chef de projet ne voit que le matériel de ses projets — plus les
@@ -115,7 +125,8 @@ export default function Materiel() {
     return { total: items.length, topCategories, alertes }
   }
 
-  const [filtreProjet, setFiltreProjet]   = useState('')
+  const [secteur, setSecteur]             = useState('') // '' : les cartes ; sinon un secteur ou « dépôts généraux »
+  const [recherche, setRecherche]         = useState('')
   // Magasin actuellement ouvert — tant qu'aucun n'est choisi, on affiche la
   // liste des magasins (avec récap) plutôt que le matériel directement.
   const [magasinActif, setMagasinActif]   = useState(null)
@@ -148,7 +159,7 @@ export default function Materiel() {
   const [creationMagasinRapide, setCreationMagasinRapide] = useState(false)
 
   const ouvrirGestionMagasins = () => {
-    setMagasinProjetId(filtreProjet || projets[0]?.id || '')
+    setMagasinProjetId(projets[0]?.id || SANS_PROJET)
     setFormMagasin(VIDE_MAGASIN); setEditingMagasin(null)
     setModalMagasins(true)
   }
@@ -298,17 +309,10 @@ export default function Materiel() {
       ]
     })
   }
-  const boutonExcel = (portee, classe = '') => canExportExcel(role) && (
-    <button type="button" onClick={() => exporterMateriauxExcel(portee)} title="Récapitule tous les matériaux et tous leurs mouvements"
-      className={`btn-balaye flex shrink-0 items-center gap-1.5 rounded-2xl border border-white/30 bg-white/15 px-3 py-2.5 text-xs font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/25 ${classe}`}>
-      <FileSpreadsheet size={14} /> Export Excel
-    </button>
-  )
-
   const openCreate = () => {
     // Ouvert depuis un magasin précis : reprend son projet (ou SANS_PROJET s'il est
     // général) — sinon retombe sur le filtre de la liste, ou rien.
-    const projetId = magasinCourant ? (magasinCourant.projetId || SANS_PROJET) : (filtreProjet || '')
+    const projetId = magasinCourant ? (magasinCourant.projetId || SANS_PROJET) : ''
     const magasinId = magasinActif && magasinActif !== SANS_MAGASIN ? magasinActif : ''
     setForm({ ...VIDE, projetId, magasinId })
     setNouveauMagasinNom(''); setEditing(null); setModal(true)
@@ -425,248 +429,150 @@ export default function Materiel() {
     await audit('projet', 'materiel_epuise', m.nom)
   }
 
+  const peutAjouter = !isReadOnlyRole(role)
+  const orphelins = statsMagasin(SANS_MAGASIN)
+
+  // Une carte par secteur ayant des magasins, plus les dépôts généraux et le matériel à ranger.
+  const secteurDeMagasin = (mg) => { const p = projetDeMagasin(mg); return p && idSecteur(p) !== SANS_SECTEUR ? idSecteur(p) : DEPOTS }
+  const groupes = [
+    ...grouperParSecteur(projets),
+    { id: DEPOTS, label: 'Dépôts généraux', color: MAGASIN_COULEUR, icone: Warehouse }
+  ]
+  const cartes = groupes
+    .map((g) => {
+      const siens = magasins.filter((mg) => secteurDeMagasin(mg) === g.id)
+      const alertes = siens.reduce((n, mg) => n + statsMagasin(mg.id).alertes, 0)
+      return { ...g, nb: siens.length, sous: siens.length > 1 ? 'magasins' : 'magasin', alerte: alertes ? `${alertes} à réparer` : '' }
+    })
+    .filter((c) => c.nb > 0)
+  if (orphelins.total > 0) {
+    cartes.push({ id: SANS_MAGASIN, label: 'Non classé', color: '#d97706', icone: AlertTriangle, nb: orphelins.total, sous: 'à ranger' })
+  }
+  const choisirCarte = (id) => (id === SANS_MAGASIN ? setMagasinActif(SANS_MAGASIN) : setSecteur(id))
+  const carteChoisie = cartes.find((c) => c.id === secteur)
+  const magasinsDuSecteur = magasins
+    .filter((mg) => secteurDeMagasin(mg) === secteur)
+    .sort((a, b) => (a.nom || '').localeCompare(b.nom || ''))
+
+  // La recherche porte sur tout le matériel, quel que soit le magasin.
+  const enRecherche = !!recherche.trim()
+  const trouves = materiels
+    .filter((m) => correspond(recherche, m.nom, catLabel(m.categorie), nomMagasin(m.magasinId), projets.find((p) => p.id === m.projetId)?.nom, m.note))
+    .sort((a, b) => (a.nom || '').localeCompare(b.nom || ''))
+
+  const ligne = (m, avecMagasin) => (
+    <LigneMateriel key={m.id} m={m} magasin={avecMagasin ? nomMagasin(m.magasinId) || 'Sans magasin' : ''}
+      categorie={catLabel(m.categorie)} onOuvrir={() => setDetail(m)}
+      actions={peutAjouter && {
+        entree: () => ouvrirMouvement(m, 'entree'), sortie: () => ouvrirMouvement(m, 'sortie'),
+        epuise: () => marquerEpuise(m), modifier: () => openEdit(m),
+        supprimer: peutSupprimer ? () => handleDelete(m) : null
+      }} />
+  )
+  const enListe = (elements, avecMagasin) => (
+    <ul className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:divide-white/10 dark:border-white/10 dark:bg-white/5">
+      {elements.map((m) => ligne(m, avecMagasin))}
+    </ul>
+  )
+  const vide = (texte, action) => (
+    <Card>
+      <div className="flex flex-col items-center gap-3 py-10 text-gray-400">
+        <Wrench size={32} className="opacity-30" />
+        <p className="text-center text-sm">{texte}</p>
+        {action}
+      </div>
+    </Card>
+  )
+  const nbSurSite = compteurGlobal('sur_site')
+
   return (
     <div className="space-y-4">
-      <div className="relative flex items-center gap-4 overflow-hidden rounded-3xl p-4 text-white shadow-[0_14px_24px_-12px_rgba(0,0,0,0.45),0_28px_56px_-18px_rgba(13,148,136,0.35),0_8px_20px_-8px_rgba(13,148,136,0.2),inset_0_1px_0_0_rgba(255,255,255,0.35)] backdrop-blur-xl backdrop-saturate-150"
-        style={{ background: 'linear-gradient(135deg, rgba(13,148,136,0.85) 0%, rgba(15,84,80,0.8) 100%)' }}>
-        <div style={{
-          width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: '#0d9488', boxShadow: '0 0 0 3px #ffffff, 0 0 12px 4px #ffffff55', flexShrink: 0
-        }}>
-          <Wrench size={28} color="white" />
-        </div>
-        <div>
-          <h2 className="text-lg font-extrabold">Matériel & Matériaux</h2>
-          <p className="text-sm text-white/80">{magasins.length} magasin(s) : {compteurGlobal('sur_site')} matériel(s) sur site : consommables (stock), outillage, véhicules, gros équipement</p>
-        </div>
-      </div>
+      <BandeauVolet couleur="#0d9488" icone={Wrench} titre="Matériel & Matériaux"
+        sous={`${magasins.length} magasin${magasins.length > 1 ? 's' : ''} · ${nbSurSite} matériel${nbSurSite > 1 ? 's' : ''} sur site`}
+        pied={<>
+          <ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Matériel, magasin, projet…" className="!w-auto min-w-[12rem] flex-1 sm:max-w-sm" />
+          {peutAjouter && <BoutonBande icone={Plus} onClick={openCreate}>Ajouter</BoutonBande>}
+          {peutAjouter && <BoutonBande icone={Warehouse} plein={false} onClick={ouvrirGestionMagasins}>Magasins</BoutonBande>}
+          {canExportExcel(role) && materiels.length > 0 && (
+            <BoutonBande icone={FileSpreadsheet} plein={false} title="Récapitule les matériaux et leurs mouvements"
+              onClick={() => exporterMateriauxExcel(magasinActif && !enRecherche ? magasinActif : 'tous')}>Excel</BoutonBande>
+          )}
+        </>} />
 
-      {!magasinActif ? (
+      {enRecherche ? (
+        trouves.length ? enListe(trouves, true) : vide('Aucun matériel ne correspond.')
+      ) : magasinActif ? (
         <>
-          {/* Filtre projet pour restreindre les magasins affichés */}
-          <div className="flex flex-wrap items-center gap-2">
-            <select className="rounded-xl border border-gray-200 bg-white/70 px-3 py-2 text-sm focus:outline-none"
-              value={filtreProjet} onChange={(e) => setFiltreProjet(e.target.value)}>
-              <option value="">Tous les projets</option>
-              <option value={SANS_PROJET}>Sans projet (dépôts généraux)</option>
-              {projets.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
-            </select>
-            <Button onClick={ouvrirGestionMagasins} size="sm" variant="outline" className="ml-auto"><Warehouse size={14} className="mr-1" />Gérer les magasins</Button>
-          </div>
-
-          {/* Choix du magasin — il faut d'abord entrer dans un magasin pour voir son matériel */}
-          {(() => {
-            const magasinsAffiches = [...(filtreProjet ? magasinsDuProjet(filtreProjet) : magasins)].sort((a, b) => (a.nom || '').localeCompare(b.nom || ''))
-            const orphelins = statsMagasin(SANS_MAGASIN)
-            if (!magasinsAffiches.length) {
-              return (
-                <Card>
-                  <div className="flex flex-col items-center gap-3 py-10 text-gray-400">
-                    <Warehouse size={32} className="opacity-30" />
-                    <p className="text-sm">Aucun magasin{filtreProjet ? ' pour ce projet' : ''} pour l'instant.</p>
-                    <Button size="sm" onClick={ouvrirGestionMagasins}><Plus size={14} className="mr-1" />Créer un magasin</Button>
-                  </div>
-                </Card>
-              )
-            }
-            return (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {magasinsAffiches.map((mg) => {
-                  const stats = statsMagasin(mg.id)
-                  const projet = projetDeMagasin(mg)
-                  return (
-                    <button key={mg.id} onClick={() => setMagasinActif(mg.id)}
-                      className="group flex flex-col gap-3 rounded-2xl border border-cyan-100 bg-white p-4 text-left shadow-[0_10px_24px_-14px_rgba(14,116,144,0.35)] transition-all hover:-translate-y-0.5 hover:border-cyan-200 hover:shadow-[0_16px_32px_-14px_rgba(14,116,144,0.45)]">
-                      <div className="flex items-center gap-3">
-                        <div style={{ width: 46, height: 46, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0e7490', flexShrink: 0 }}>
-                          <Warehouse size={20} color="white" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-bold text-gray-800">{mg.nom}</p>
-                          {projet ? <Badge tone="primary">{projet.nom}</Badge> : <Badge tone="neutral">Sans projet</Badge>}
-                        </div>
-                        <ChevronRight size={18} className="shrink-0 text-gray-300 transition-transform group-hover:translate-x-0.5 group-hover:text-cyan-400" />
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-2.5">
-                        <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[11px] font-semibold text-cyan-800">{stats.total} matériel(s)</span>
-                        {stats.topCategories.map(([cat, n]) => (
-                          <span key={cat} className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-medium text-teal-700">{catLabel(cat)} · {n}</span>
-                        ))}
-                        {stats.alertes > 0 && (
-                          <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-                            <AlertTriangle size={10} /> {stats.alertes}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  )
-                })}
-                {orphelins.total > 0 && (
-                  <button onClick={() => setMagasinActif(SANS_MAGASIN)}
-                    className="group flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/50 p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-amber-300">
-                    <div className="flex items-center gap-3">
-                      <div style={{ width: 46, height: 46, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#d97706', flexShrink: 0 }}>
-                        <AlertTriangle size={20} color="white" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-bold text-amber-800">Sans magasin</p>
-                        <p className="text-xs text-amber-600">Matériel non classé</p>
-                      </div>
-                      <ChevronRight size={18} className="shrink-0 text-amber-300 transition-transform group-hover:translate-x-0.5" />
-                    </div>
-                    <span className="w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700">{orphelins.total} matériel(s) à ranger</span>
-                  </button>
-                )}
-              </div>
-            )
-          })()}
-        </>
-      ) : (
-        <>
-          {/* En-tête du magasin ouvert */}
-          <div>
-            <button onClick={() => setMagasinActif(null)} className="mb-2 flex items-center gap-1 text-sm font-semibold text-cyan-700 transition-colors hover:text-cyan-800">
-              <ArrowLeft size={15} /> Tous les magasins
-            </button>
-            {magasinActif === SANS_MAGASIN ? (
-              <div className="relative flex items-center gap-4 overflow-hidden rounded-2xl p-4 text-white shadow-[0_14px_24px_-12px_rgba(0,0,0,0.45),inset_0_1px_0_0_rgba(255,255,255,0.35)] backdrop-blur-xl backdrop-saturate-150"
-                style={{ background: 'linear-gradient(135deg, rgba(217,119,6,0.88) 0%, rgba(146,64,14,0.85) 100%)' }}>
-                <div style={{ width: 52, height: 52, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#d97706', boxShadow: '0 0 0 3px #ffffff, 0 0 12px 4px #ffffff55', flexShrink: 0 }}>
-                  <AlertTriangle size={22} color="white" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold">Matériel non classé</h3>
-                  <p className="text-sm text-white/85">{materielsDuMagasinActif.length} élément(s) : modifiez chacun pour lui choisir un magasin</p>
-                </div>
-                {boutonExcel(SANS_MAGASIN, 'ml-auto')}
-              </div>
-            ) : magasinCourant && (
-              <div className="relative flex items-center gap-4 overflow-hidden rounded-2xl p-4 text-white shadow-[0_14px_24px_-12px_rgba(0,0,0,0.45),0_20px_40px_-16px_rgba(14,116,144,0.4),inset_0_1px_0_0_rgba(255,255,255,0.35)] backdrop-blur-xl backdrop-saturate-150"
-                style={{ background: 'linear-gradient(135deg, rgba(14,116,144,0.88) 0%, rgba(22,78,99,0.85) 100%)' }}>
-                <div style={{ width: 52, height: 52, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0e7490', boxShadow: '0 0 0 3px #ffffff, 0 0 12px 4px #ffffff55', flexShrink: 0 }}>
-                  <Warehouse size={22} color="white" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h3 className="truncate text-base font-extrabold">{magasinCourant.nom}</h3>
-                  <p className="text-sm text-white/85">{projetDeMagasin(magasinCourant)?.nom || 'Sans projet : dépôt général'} · {materielsDuMagasinActif.length} matériel(s)</p>
-                </div>
-                {boutonExcel(magasinActif)}
-                <button onClick={() => { setMagasinProjetId(magasinCourant.projetId || SANS_PROJET); openEditMagasin(magasinCourant); setModalMagasins(true) }}
-                  className="shrink-0 rounded-full border border-white/40 bg-white/15 p-2 text-white backdrop-blur-sm transition-colors hover:bg-white/25" title="Modifier ce magasin">
-                  <Pencil size={14} />
-                </button>
-              </div>
+          <EnTeteChoix retour={secteur ? 'Magasins' : 'Secteurs'} onRetour={() => setMagasinActif(null)}
+            carte={magasinActif === SANS_MAGASIN
+              ? { label: 'Matériel non classé', color: '#d97706', icone: AlertTriangle }
+              : { label: magasinCourant?.nom || '', color: MAGASIN_COULEUR, icone: Warehouse }}>
+            {magasinCourant && peutAjouter && (
+              <button type="button" onClick={() => { setMagasinProjetId(magasinCourant.projetId || SANS_PROJET); openEditMagasin(magasinCourant); setModalMagasins(true) }}
+                className="pj-ico pj-cyan" title="Modifier ce magasin" aria-label="Modifier ce magasin">
+                <Pencil size={14} />
+              </button>
             )}
-          </div>
+          </EnTeteChoix>
 
-          {/* Filtres au sein du magasin */}
-          <div className="flex flex-wrap items-center gap-2">
-            <select className="rounded-xl border border-gray-200 bg-white/70 px-3 py-2 text-sm focus:outline-none"
-              value={filtreCategorie} onChange={(e) => setFiltreCateg(e.target.value)}>
+          <PillTabs taille="sm" accent="#0d9488" active={filtreStatut || 'tous'} onChange={(v) => setFiltreStatut(v === 'tous' ? '' : v)}
+            className="!flex-nowrap overflow-x-auto px-0.5 py-1 [scrollbar-width:none] [&>button]:shrink-0"
+            tabs={[
+              { id: 'tous', label: `Tous (${materielsDuMagasinActif.length})` },
+              ...Object.entries(STATUTS_MATERIEL).map(([k, v]) => ({ id: k, label: `${v.label} (${compteur(k)})` }))
+            ]} />
+          <div className="flex gap-2">
+            <select aria-label="Filtrer par catégorie" className={STYLE_FILTRE} value={filtreCategorie} onChange={(e) => setFiltreCateg(e.target.value)}>
               <option value="">Toutes catégories</option>
               {CATEGORIES_MATERIEL.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
-            <select className="rounded-xl border border-gray-200 bg-white/70 px-3 py-2 text-sm focus:outline-none"
-              value={triMateriel} onChange={(e) => setTriMateriel(e.target.value)} title="Trier la liste">
-              <option value="date">Trier : plus récent d'abord</option>
-              <option value="nom">Trier : nom (A→Z)</option>
+            <select aria-label="Trier la liste" className={STYLE_FILTRE} value={triMateriel} onChange={(e) => setTriMateriel(e.target.value)}>
+              <option value="date">Plus récent d'abord</option>
+              <option value="nom">Nom (A à Z)</option>
             </select>
-            <div className="flex flex-wrap gap-1 rounded-xl border border-white/50 bg-white/50 p-1 shadow-sm backdrop-blur-sm">
-              {[['', `Tous (${materielsDuMagasinActif.length})`], ...Object.entries(STATUTS_MATERIEL).map(([k, v]) => [k, `${v.label} (${compteur(k)})`])].map(([v, l]) => (
-                <button key={v || 'tous'} onClick={() => setFiltreStatut(v)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${filtreStatut === v ? 'bg-primary text-white' : 'text-gray-600 hover:bg-white'}`}>
-                  {l}
-                </button>
-              ))}
-            </div>
-            {magasinActif !== SANS_MAGASIN && (
-              <Button onClick={openCreate} size="sm" className="ml-auto"><Plus size={14} className="mr-1" />Ajouter du matériel</Button>
-            )}
           </div>
 
-          {/* Liste */}
-          {!liste.length ? (
-            <Card>
-              <div className="flex flex-col items-center gap-2 py-10 text-gray-400">
-                <Wrench size={32} className="opacity-30" />
-                <p className="text-sm">Aucun matériel {magasinActif === SANS_MAGASIN ? 'non classé' : 'dans ce magasin'}.</p>
-              </div>
-            </Card>
-          ) : (
-            <div className="space-y-2">
-              {liste.map((m) => {
-                const projet = projets.find((p) => p.id === m.projetId)
-                const st = STATUTS_MATERIEL[m.statut] || STATUTS_MATERIEL.sur_site
-                const et = ETATS_MATERIEL[m.etat] || ETATS_MATERIEL.bon_etat
-                const stock = calculerStock(m.mouvements || [])
-                const entre = calculerEntrees(m.mouvements || [])
-                const sorti = calculerSorties(m.mouvements || [])
-                return (
-                  <Card key={m.id} className="card-hover !p-0" onClick={() => setDetail(m)}>
-                    <div className="flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 sm:px-4 sm:py-3">
-                      {/* Nom + badges */}
-                      <div className="min-w-0 sm:flex-1">
-                        <p className="truncate font-bold text-gray-800">{m.nom}</p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                          {projet && <Badge tone="primary">{projet.nom}</Badge>}
-                          {magasinActif === SANS_MAGASIN && (
-                            <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-                              <Warehouse size={10} /> Sans magasin
-                            </span>
-                          )}
-                          <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-medium text-teal-700">{catLabel(m.categorie)}</span>
-                          <Badge tone={st.tone}>{st.label}</Badge>
-                          <Badge tone={et.tone}>{et.label}</Badge>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-3 sm:contents">
-                        {/* Stock — avec le détail entrées/sorties */}
-                        <div className="shrink-0 sm:text-right">
-                          <p className="text-[10px] font-medium uppercase tracking-wide text-gray-400">En stock</p>
-                          <p className="text-lg font-extrabold text-teal-700 leading-tight">
-                            {stock} <span className="text-xs font-semibold text-gray-500">{m.unite || 'unité(s)'}</span>
-                          </p>
-                          <div className="mt-1 flex items-center gap-1.5 sm:justify-end">
-                            <span className="flex items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-700" title="Total reçu">
-                              <PlusCircle size={11} /> {entre}
-                            </span>
-                            <span className="flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700" title="Total sorti">
-                              <MinusCircle size={11} /> {sorti}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Actions de stock — toujours visibles */}
-                        <div className="flex shrink-0 gap-1.5" onClick={(e) => e.stopPropagation()}>
-                          <Button size="sm" variant="success" onClick={() => ouvrirMouvement(m, 'entree')}>
-                            <PlusCircle size={14} /> Entrée
-                          </Button>
-                          <Button size="sm" variant="danger" onClick={() => ouvrirMouvement(m, 'sortie')}>
-                            <MinusCircle size={14} /> Sortie
-                          </Button>
-                          {stock > 0 && (
-                            <Button size="sm" variant="outline" onClick={() => marquerEpuise(m)} title="À utiliser quand la quantité restante ne peut pas être estimée (sable, gravier…)">
-                              <Ban size={14} /> Épuisé
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Modifier / Supprimer */}
-                      <div className="flex shrink-0 justify-end gap-1 sm:justify-start" onClick={(e) => e.stopPropagation()}>
-                        <button onClick={() => openEdit(m)} className="rounded-lg border border-teal-200 bg-teal-50 p-1.5 text-teal-600 transition-colors hover:border-teal-300 hover:bg-teal-100"><Pencil size={14} /></button>
-                        {peutSupprimer && (
-                          <button onClick={() => handleDelete(m)} className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-600 transition-colors hover:border-red-300 hover:bg-red-100"><Trash2 size={14} /></button>
-                        )}
-                      </div>
-                    </div>
-                  </Card>
-                )
-              })}
-            </div>
-          )}
+          {liste.length
+            ? enListe(liste, false)
+            : vide(`Aucun matériel ${magasinActif === SANS_MAGASIN ? 'non classé' : 'dans ce magasin'}.`)}
         </>
+      ) : secteur && carteChoisie ? (
+        <>
+          <EnTeteChoix carte={carteChoisie} onRetour={() => setSecteur('')} />
+          <ul className="divide-y divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:divide-white/10 dark:border-white/10 dark:bg-white/5">
+            {magasinsDuSecteur.map((mg) => {
+              const stats = statsMagasin(mg.id)
+              return (
+                <li key={mg.id}>
+                  <button type="button" onClick={() => setMagasinActif(mg.id)}
+                    className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 dark:hover:bg-white/5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: MAGASIN_COULEUR }}>
+                      <Warehouse size={15} aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-gray-900 dark:text-gray-100">{mg.nom}</span>
+                      <span className="block truncate text-[11px] text-gray-500">
+                        {projetDeMagasin(mg)?.nom || 'Dépôt général'} · {stats.total} matériel{stats.total > 1 ? 's' : ''}
+                      </span>
+                    </span>
+                    {stats.alertes > 0 && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                        <AlertTriangle size={11} aria-hidden="true" /> {stats.alertes}
+                      </span>
+                    )}
+                    <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-gray-300" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      ) : cartes.length ? (
+        <CartesSecteur cartes={cartes} onChoisir={choisirCarte} />
+      ) : (
+        vide('Aucun magasin pour l’instant.', peutAjouter && (
+          <Button size="sm" onClick={ouvrirGestionMagasins}><Plus size={14} className="mr-1" />Créer un magasin</Button>
+        ))
       )}
 
       {/* Détail matériel/matériau */}
@@ -701,11 +607,11 @@ export default function Materiel() {
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-sm">
-                <div className="col-span-2"><span className="text-gray-500">Projet : </span><span className="font-semibold">{projet?.nom || '—'}</span></div>
-                <div className="col-span-2"><span className="text-gray-500">Magasin : </span><span className="font-semibold">{nomMagasin(d.magasinId) || '—'}</span></div>
+                <div className="col-span-2"><span className="text-gray-500">Projet : </span><span className="font-semibold">{projet?.nom || 'Non renseigné'}</span></div>
+                <div className="col-span-2"><span className="text-gray-500">Magasin : </span><span className="font-semibold">{nomMagasin(d.magasinId) || 'Non renseigné'}</span></div>
                 <div><span className="text-gray-500">Unité : </span><span className="font-semibold">{d.unite || 'unité(s)'}</span></div>
-                <div><span className="text-gray-500">Arrivé le : </span><span className="font-semibold">{d.dateEntree ? formatDateShort(d.dateEntree) : '—'}</span></div>
-                <div className="col-span-2"><span className="text-gray-500">Suivi par : </span><span className="font-semibold">{d.responsable || '—'}{d.createdAt ? ` · ${formatDateTime(d.createdAt)}` : ''}</span></div>
+                <div><span className="text-gray-500">Arrivé le : </span><span className="font-semibold">{d.dateEntree ? formatDateShort(d.dateEntree) : 'Non renseigné'}</span></div>
+                <div className="col-span-2"><span className="text-gray-500">Suivi par : </span><span className="font-semibold">{d.responsable || 'Non renseigné'}{d.createdAt ? ` · ${formatDateTime(d.createdAt)}` : ''}</span></div>
               </div>
 
               {d.note && (
@@ -736,14 +642,14 @@ export default function Materiel() {
                           <span className={mv.type === 'entree' ? 'font-semibold text-green-600' : 'font-semibold text-red-500'}>
                             {mv.type === 'entree' ? '+ ' : '− '}{mv.quantite} {d.unite || ''} {mv.note ? `: ${mv.note}` : ''}
                           </span>
-                          <span className="ml-1 text-gray-400">· {formatDateShort(mv.date)} · {mv.auteur || '—'}</span>
+                          <span className="ml-1 text-gray-400">· {formatDateShort(mv.date)} · {mv.auteur || 'Non renseigné'}</span>
                         </div>
                         <span className="flex shrink-0 items-center gap-1">
                           <button onClick={() => ouvrirEditionMouvement(d, mv)} title="Corriger ce mouvement"
-                            className="rounded border border-teal-200 bg-teal-50 p-0.5 text-teal-600 hover:bg-teal-100"><Pencil size={11} /></button>
+                            className="pj-ico pj-ico--mini pj-teal"><Pencil size={11} /></button>
                           {peutSupprimer && (
                             <button onClick={() => supprimerMouvement(d, mv)} title="Supprimer ce mouvement"
-                              className="rounded border border-red-200 bg-red-50 p-0.5 text-red-600 hover:bg-red-100"><Trash2 size={11} /></button>
+                              className="pj-ico pj-ico--mini pj-rouge"><Trash2 size={11} /></button>
                           )}
                         </span>
                       </div>
@@ -954,9 +860,9 @@ export default function Materiel() {
                           <p className="text-xs text-gray-500">{nb} matériel(s){mg.description ? ` · ${mg.description}` : ''}</p>
                         </div>
                         <div className="flex shrink-0 gap-1">
-                          <button onClick={() => openEditMagasin(mg)} className="rounded-lg border border-cyan-200 bg-white p-1.5 text-cyan-700 hover:bg-cyan-100"><Pencil size={13} /></button>
+                          <button onClick={() => openEditMagasin(mg)} className="pj-ico pj-cyan"><Pencil size={13} /></button>
                           {peutSupprimer && (
-                            <button onClick={() => handleDeleteMagasin(mg)} className="rounded-lg border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50"><Trash2 size={13} /></button>
+                            <button onClick={() => handleDeleteMagasin(mg)} className="pj-ico pj-rouge"><Trash2 size={13} /></button>
                           )}
                         </div>
                       </div>
@@ -991,5 +897,60 @@ export default function Materiel() {
         </div>
       </Modal>
     </div>
+  )
+}
+
+// Un matériel sur une ligne : catégorie, nom, stock ; les boutons dessous sur petit écran.
+function LigneMateriel({ m, magasin, categorie, onOuvrir, actions }) {
+  const st = STATUTS_MATERIEL[m.statut] || STATUTS_MATERIEL.sur_site
+  const et = ETATS_MATERIEL[m.etat] || ETATS_MATERIEL.bon_etat
+  const stock = calculerStock(m.mouvements || [])
+  const Icone = ICONES_CATEGORIE[m.categorie] || Box
+  const alerte = m.etat === 'a_reparer' || m.etat === 'hors_service' || m.statut === 'perdu'
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+      <button type="button" onClick={onOuvrir}
+        className="flex min-w-0 flex-1 basis-56 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${alerte ? 'bg-amber-50 text-amber-600' : 'bg-teal-50 text-teal-700'}`} title={categorie}>
+          <Icone size={15} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-bold text-gray-900 dark:text-gray-100">{m.nom}</span>
+          <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-gray-500">
+            {magasin && <span className="truncate">{magasin}</span>}
+            {m.statut !== 'sur_site' && <span className={`font-bold ${m.statut === 'perdu' ? 'text-red-600' : ''}`}>{st.label}</span>}
+            {m.etat && m.etat !== 'bon_etat' && <span className={`font-bold ${m.etat === 'hors_service' ? 'text-red-600' : 'text-amber-600'}`}>{et.label}</span>}
+            <span>Reçu {calculerEntrees(m.mouvements || [])} · Sorti {calculerSorties(m.mouvements || [])}</span>
+          </span>
+        </span>
+        <span className="shrink-0 text-right leading-tight">
+          <span className={`block text-base font-extrabold ${stock > 0 ? 'text-teal-700' : 'text-red-600'}`}>{stock}</span>
+          <span className="block text-[10px] text-gray-500">{m.unite || 'unité(s)'}</span>
+        </span>
+      </button>
+      {actions && (
+        <div className="ml-auto flex shrink-0 gap-1.5">
+          <button type="button" onClick={actions.entree} className="pj-ico pj-vert" title="Entrée de stock" aria-label={`Entrée de stock : ${m.nom}`}>
+            <PlusCircle size={15} />
+          </button>
+          <button type="button" onClick={actions.sortie} className="pj-ico pj-ambre" title="Sortie de stock" aria-label={`Sortie de stock : ${m.nom}`}>
+            <MinusCircle size={15} />
+          </button>
+          {stock > 0 && (
+            <button type="button" onClick={actions.epuise} className="pj-ico pj-gris" title="Épuisé (sable, gravier : quantité restante inconnue)" aria-label={`Déclarer épuisé : ${m.nom}`}>
+              <Ban size={15} />
+            </button>
+          )}
+          <button type="button" onClick={actions.modifier} className="pj-ico pj-teal" title="Modifier" aria-label={`Modifier : ${m.nom}`}>
+            <Pencil size={15} />
+          </button>
+          {actions.supprimer && (
+            <button type="button" onClick={actions.supprimer} className="pj-ico pj-rouge" title="Supprimer" aria-label={`Supprimer : ${m.nom}`}>
+              <Trash2 size={15} />
+            </button>
+          )}
+        </div>
+      )}
+    </li>
   )
 }

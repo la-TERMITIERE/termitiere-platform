@@ -10,13 +10,24 @@ import { SECTEUR_PAR_TYPE_PROJET } from '../depense/logic'
 // NB : le repli reste 'divers' (Caisse courante) — un projet SANS secteur reconnu est
 // financé par la Caisse courante par défaut ; ce n'est qu'un choix EXPLICITE (menu
 // déroulant) qui n'a pas de sens, cf. SECTEURS_PROJET ci-dessous.
-export const secteurEffectif = (p) =>
-  SECTEURS_DEPENSE.find((s) => s.id === (p.secteurId || SECTEUR_PAR_TYPE_PROJET[p.type] || 'divers'))
+// La Caisse courante (divers) n'est pas un secteur : E-G.Pro ne l'affiche nulle part, un tel projet est « sans secteur ».
+export const secteurEffectif = (p) => {
+  const id = p.secteurId || SECTEUR_PAR_TYPE_PROJET[p.type]
+  return id === 'divers' ? undefined : SECTEURS_DEPENSE.find((s) => s.id === id)
+}
 
 // Secteurs qu'un projet peut se voir attribuer EXPLICITEMENT (sélecteurs, filtres,
 // pages d'exploration) — Caisse Commune (divers) exclue : c'est le pot central de
 // financement par défaut, pas un secteur d'activité auquel un projet appartient.
-export const SECTEURS_PROJET = SECTEURS_DEPENSE.filter((s) => s.id !== 'divers')
+// « AUTRE SECTEUR » n'est plus un secteur de projet (il reste utilisé par E-DÉPENSES).
+export const SECTEURS_PROJET = SECTEURS_DEPENSE.filter((s) => s.id !== 'divers' && s.id !== 'autre')
+
+// Secteurs à parcourir ou à filtrer : un ancien projet encore classé « AUTRE SECTEUR » ne doit pas devenir introuvable.
+// La case ne réapparaît donc que tant qu'il en reste, et disparaît dès qu'ils sont reclassés.
+export function secteursAExplorer(projets = []) {
+  const ancien = projets.some((p) => secteurEffectif(p)?.id === 'autre')
+  return ancien ? [...SECTEURS_PROJET, SECTEURS_DEPENSE.find((s) => s.id === 'autre')] : SECTEURS_PROJET
+}
 
 // Cloisonnement par projet : un rôle cloisonné (ex. chef de projet) ne voit que les
 // projets dont il est désigné « Responsable » (p.responsableUid) OU ajouté comme
@@ -51,30 +62,91 @@ export function scopeParProjetsOuGlobal(items = [], projetsAutorises = []) {
   return items.filter((it) => !it.projetId || ids.has(it.projetId))
 }
 
+// Un décaissement refusé (ou annulé) dans E-DÉPENSES n'est pas une dépense du projet.
+export const besoinCompte = (d) => d.source === 'besoin' && !['refusee', 'annulee'].includes(d.statut)
+
+// Dépenses saisies dans E-G.Pro + celles créées par E-DÉPENSES à la validation d'un besoin. Les secondes sont données
+// sans `tacheId` : un achat de matériel ne doit pas réduire le « reste à payer » au prestataire d'une tâche.
+export function toutesDepensesProjet(directes = [], depenseDepenses = []) {
+  return [
+    ...directes,
+    ...depenseDepenses.filter(besoinCompte).map((d) => ({
+      id: `besoin_${d.id}`, projetId: d.projetId, montant: d.montant, date: d.date, categorie: 'sous_traitance',
+      description: d.description || d.noteOrigine || '', fournisseur: d.fournisseur || '', createdAt: d.createdAt, depuisBesoin: true
+    }))
+  ]
+}
+
+// Total dépensé par projet, avec la même règle partout.
+export function totalDepensesParProjet(directes = [], depenseDepenses = []) {
+  const total = {}
+  toutesDepensesProjet(directes, depenseDepenses).forEach((d) => {
+    if (d.projetId) total[d.projetId] = (total[d.projetId] || 0) + (Number(d.montant) || 0)
+  })
+  return total
+}
+
+// Ce qu'un projet contient encore, en clair (liste vide = il peut être supprimé).
+export function contenuProjet(projet, { taches = [], depenses = [], depenseDepenses = [], besoins = [], materiels = [], versements = [] }) {
+  const du = (liste) => liste.filter((x) => x.projetId === projet.id).length
+  const compte = (n, un, plusieurs) => (n ? `${n} ${n > 1 ? plusieurs : un}` : null)
+  return [
+    compte(du(taches), 'tâche', 'tâches'),
+    compte(du(depenses) + du(depenseDepenses.filter((d) => d.source === 'besoin')), 'dépense', 'dépenses'),
+    compte(du(besoins), 'besoin', 'besoins'),
+    compte(du(materiels), 'matériel', 'matériels'),
+    compte(du(versements), 'versement du client', 'versements du client'),
+    compte((projet.pieces || []).length, 'document', 'documents'),
+    compte((projet.galerie || []).length, 'photo', 'photos')
+  ].filter(Boolean)
+}
+
+// Qui peut supprimer dans E-G.Pro : ni le chef de projet, ni la secrétaire, ni l'agent, ni les profils en lecture.
+const ROLES_SANS_SUPPRESSION = ['chef_projet', 'secretaire', 'agent', 'superviseur', 'partenaire']
+// Ce sur quoi porte la recherche d'un projet (liste et vue par secteur).
+export const champsRechercheProjet = (p) => [p.nom, p.num, p.clientNom, p.usageInterne, p.responsable, p.lieu]
+
+export const peutSupprimerEgpro = (role) => !ROLES_SANS_SUPPRESSION.includes(role)
+
+// Avancement = tâches terminées / total des tâches. Sans tâche, l'argent dépensé ne dit rien du travail fait :
+// 0, sauf si le projet est marqué « Terminé ».
 export function avancementProjet(taches = [], projet = null) {
-  // Projet AVEC tâches : avancement = tâches terminées / total des tâches.
   if (taches.length) {
     const terminees = taches.filter((t) => t.statut === 'terminee').length
     return Math.round((terminees / taches.length) * 100)
   }
-  // Projet SANS tâche : avancement = montant versé / budget arrêté (100% si soldé).
-  const budget = Number(projet?.budget) || 0
-  const verse  = Number(projet?.depenses) || 0
-  if (budget <= 0) return 0
-  return Math.min(100, Math.round((verse / budget) * 100))
+  return projet?.statut === 'termine' ? 100 : 0
 }
+
+// Moyenne sur les projets dont l'avancement se mesure (avec des tâches, ou terminés).
+export function avancementMoyenProjets(projets = [], taches = []) {
+  const valeurs = projets
+    .map((p) => ({ p, t: taches.filter((x) => x.projetId === p.id) }))
+    .filter(({ p, t }) => t.length || p.statut === 'termine')
+    .map(({ p, t }) => avancementProjet(t, p))
+  return valeurs.length ? Math.round(valeurs.reduce((s, v) => s + v, 0) / valeurs.length) : 0
+}
+
+// Une échéance n'est dépassée qu'une fois sa journée terminée (les dates sont enregistrées à 0 h).
+export const echeanceDepassee = (date, maintenant = Date.now()) => !!date && new Date(date).setUTCHours(23, 59, 59, 999) < maintenant
 
 export function tachesEnRetard(taches = []) {
   const now = Date.now()
   return taches.filter(
-    (t) => t.statut !== 'terminee' && t.statut !== 'annulee' && t.echeance && t.echeance < now
+    (t) => t.statut !== 'terminee' && t.statut !== 'annulee' && echeanceDepassee(t.echeance, now)
   )
 }
 
 export function projetEnRetard(projet) {
   if (!projet.dateFin) return false
   if (['termine', 'annule'].includes(projet.statut)) return false
-  return projet.dateFin < Date.now()
+  return echeanceDepassee(projet.dateFin)
+}
+
+// Numéro suivant : un de plus que le plus grand numéro existant, tous secteurs confondus.
+export function prochainNumProjet(projets = []) {
+  const dernier = projets.reduce((max, p) => Math.max(max, Number(String(p.num || '').match(/(\d+)$/)?.[1]) || 0), 0)
+  return genererNumProjet(dernier + 1)
 }
 
 export function genererNumProjet(sequence) {
@@ -85,6 +157,22 @@ export function genererNumProjet(sequence) {
 
 // En dessous de ce montant, un dépassement est considéré comme un arrondi de saisie, pas un vrai problème.
 const SEUIL_MIN_DEPASSEMENT = 1000 // FCFA
+
+// Les retards ne sont signalés qu'aux personnes concernées (jamais à toute la direction) :
+//  - projet en retard : son responsable et ses collaborateurs ;
+//  - tâche en retard : la personne à qui elle est assignée et le responsable du projet.
+export const ALERTES_RETARD = ['projet_retard', 'tache_retard']
+export function concernesParRetard(alerte, projets = [], taches = [], users = []) {
+  const projet = projets.find((p) => p.id === alerte.projetId)
+  const cle = (v) => String(v || '').trim().toLowerCase()
+  // La tâche (et parfois un ancien projet) ne garde qu'un nom : on retrouve le compte par son nom ou son identifiant.
+  const uidDe = (nom) => (cle(nom) ? users.filter((u) => cle(u.nom) === cle(nom) || cle(u.login) === cle(nom)).map((u) => u.uid) : [])
+  const responsable = projet?.responsableUid ? [projet.responsableUid] : uidDe(projet?.responsable)
+  const autres = alerte.type === 'tache_retard'
+    ? uidDe(taches.find((t) => t.id === alerte.cibleId)?.assignee)
+    : (projet?.collaborateurs || []).map((c) => c.uid)
+  return [...new Set([...responsable, ...autres].filter(Boolean))]
+}
 
 // ── Alertes — source unique utilisée par le Dashboard, l'onglet Alertes et le Pilotage ──
 export function genererAlertes(projets = [], taches = [], depenses = [], seuils = SEUILS_DEFAUT) {

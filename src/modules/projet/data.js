@@ -40,6 +40,7 @@ export const PRIORITES = {
 export const STATUTS_TACHE = {
   a_faire:    { label: 'À faire',    tone: 'neutral' },
   en_cours:   { label: 'En cours',   tone: 'warning' },
+  en_revision: { label: 'À valider', tone: 'purple'  },
   bloquee:    { label: 'Bloquée',    tone: 'danger'  },
   terminee:   { label: 'Terminée',   tone: 'success' },
   annulee:    { label: 'Annulée',    tone: 'neutral' }
