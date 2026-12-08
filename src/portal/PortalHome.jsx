@@ -268,8 +268,8 @@ export default function PortalHome() {
           action: { label: 'Étudier', onClick: () => setAccesOuvert(d.id) }
         })),
         ...autorisationsATraiter.map((d) => ({
-          id: `salaire_${d.id}`, categorie: 'salaire', icone: Wallet, couleur: '#0284c7',
-          titre: `${d.employeNom} : ${Number(d.montant).toLocaleString('fr-FR')} FCFA`,
+          id: `salaire_${d.id}`, categorie: 'salaire', icone: Wallet, couleur: '#15803d',
+          titre: `Salaire de ${d.employeNom}`,
           sous: `Salaire de ${moisAutorisation(d.mois)} · ${etapeCourante(d)?.label} (${etapeCourante(d)?.sigle}) · par ${d.creePar || 'la RH'}`,
           action: { label: 'Étudier', onClick: () => setAutorisationOuverte(d.id) }
         })),

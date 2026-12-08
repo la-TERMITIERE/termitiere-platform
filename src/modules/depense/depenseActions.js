@@ -26,7 +26,12 @@ export const financementSiege = (d) => {
 // la Caisse courante, pas celui de son secteur d'origine (cf. depensesEntrepriseSecteurMois,
 // qui l'exclut du secteur et l'attribue à `divers`) — c'est donc SON budget restant qu'il
 // faut vérifier ici, pas celui du secteur affiché sur la dépense.
+// CIRCUIT PAU RETIRÉ (décembre 2026, demande de la direction) : plus aucune dépense ne part en demande d'autorisation,
+// toutes sont décaissées et comptées directement. Les alertes de budget (80 % / dépassé) restent envoyées. Pour rétablir
+// le circuit, mettre CIRCUIT_AUTORISATION à true.
+const CIRCUIT_AUTORISATION = false
 export function raisonAutorisation(d, { budgets, depenses }) {
+  if (!CIRCUIT_AUTORISATION) return null
   const montant = Number(d.montant) || 0
   if (d.imprevue) return 'dépense imprévue'
   const estCaisseCommune = financementSiege(d) === 'caisse_commune'
