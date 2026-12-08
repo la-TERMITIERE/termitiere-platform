@@ -4,7 +4,7 @@
 // obligatoire, renvoyé à la personne de la RH qui a fait la demande. L'Info (rôle universel) peut traiter n'importe quelle étape.
 // Utilisé par la page RH « Autorisation de salaire » et par la page d'accueil du portail.
 import { useState } from 'react'
-import { Check, X, UserRound, AlignLeft, Send, Clock3, Wallet } from 'lucide-react'
+import { Check, X, UserRound, AlignLeft, Send, Clock3, Wallet, CalendarDays } from 'lucide-react'
 import Modal from '../../shared/ui/Modal'
 import Button from '../../shared/ui/Button'
 import Badge from '../../shared/ui/Badge'
@@ -149,7 +149,8 @@ export function ChapeletAutorisation({ d, demandeur, users = [] }) {
   )
 }
 
-const BLEU = '#0284c7'
+// Vert « rémunération » : même couleur que les alertes de salaire de l'accueil.
+const VERT = '#15803d'
 
 export default function DetailAutorisationSalaire({ demande, onClose }) {
   const user = useAuth((s) => s.user)
@@ -168,10 +169,12 @@ export default function DetailAutorisationSalaire({ demande, onClose }) {
   const etape = etapeCourante(d)
   const peut = peutDeciderAutorisation(d, user, role)
   const motifManquant = tente && !motif.trim()
-  const resume = `${d.employeNom} : ${formatMoney(d.montant)} pour ${moisLabel(d.mois)}`
+  // Le montant n'apparaît jamais dans les notifications : il se lit en ouvrant la demande (lien direct).
+  const resume = `Salaire de ${d.employeNom} pour ${moisLabel(d.mois)}`
+  const lien = `/rh/autorisations-salaire?demande=${d.id}`
 
   // La RH qui a fait la demande suit le circuit. Sans auteur connu, on n'envoie rien : une notification sans destinataire serait vue par tout le monde.
-  const prevenirRh = (champs) => (d.creeParUid ? notify({ module: 'rh', forUsers: [d.creeParUid], excludeUid: user?.uid, link: '/rh/autorisations-salaire', ...champs }).catch(() => {}) : Promise.resolve())
+  const prevenirRh = (champs) => (d.creeParUid ? notify({ module: 'rh', forUsers: [d.creeParUid], excludeUid: user?.uid, link: lien, ...champs }).catch(() => {}) : Promise.resolve())
 
   async function valider() {
     setEnvoi(true)
@@ -186,7 +189,7 @@ export default function DetailAutorisationSalaire({ demande, onClose }) {
       if (suivante) {
         // L'étape suivante est avertie : cloche, push et alerte sur sa page d'accueil.
         await notify({ type: 'demande', title: '💰 Autorisation de salaire à traiter', body: `${resume}. ${etape.fait} par ${user?.nom || etape.sigle}, à vous de ${suivante.verbe.toLowerCase()}.`,
-          module: 'rh', forRoles: [suivante.role], excludeUid: user?.uid, link: '/rh/autorisations-salaire' }).catch(() => {})
+          module: 'rh', forRoles: [suivante.role], excludeUid: user?.uid, link: lien }).catch(() => {})
         await prevenirRh({ type: 'info', title: `Salaire ${etape.fait.toLowerCase()} (${etape.sigle})`, body: `${resume}. Transmise à l'étape ${suivante.label} (${suivante.sigle}).` })
         toast.success(`${etape.fait} ✓ : transmise à ${suivante.sigle}`)
       } else {
@@ -208,50 +211,74 @@ export default function DetailAutorisationSalaire({ demande, onClose }) {
     } finally { setEnvoi(false) }
   }
 
+  // Une ligne d'information, dans une seule carte à séparateurs (plus calme qu'une pile de boîtes).
   const ligne = (Icone, titre, valeur, ton = 'sky') => (
-    <div className="flex items-start gap-3 rounded-2xl border border-white/80 bg-white/70 px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md">
-      <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${ton === 'red' ? 'bg-red-50 text-red-600' : ton === 'green' ? 'bg-green-50 text-green-600' : 'bg-sky-50 text-sky-600'}`}><Icone size={15} aria-hidden="true" /></span>
-      <span className="min-w-0 flex-1"><span className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500">{titre}</span><span className="block break-words text-sm font-semibold text-gray-800">{valeur}</span></span>
+    <div key={titre} className="flex items-start gap-3 px-3.5 py-2.5">
+      <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] ${ton === 'red' ? 'bg-red-50 text-red-600' : ton === 'green' ? 'bg-emerald-50 text-emerald-600' : 'bg-sky-50 text-sky-600'}`}><Icone size={15} aria-hidden="true" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-[10.5px] font-bold uppercase tracking-wider text-gray-400">{titre}</span><span className="block break-words text-sm font-semibold text-gray-800">{valeur}</span></span>
     </div>
   )
+  const lignes = [
+    ligne(UserRound, 'Demandé par', `${d.creePar || 'la RH'}${d.creeLe ? ` le ${formatDateShort(d.creeLe.slice(0, 10))}` : ''}`),
+    ligne(Wallet, 'Bulletin du mois', bulletin ? `${STATUTS_BULLETIN[bulletin.statut]?.label || bulletin.statut}${bulletin.statut !== 'paye' && etape?.cle === 'autorisation' ? ' : passera à Payé à la fin du circuit' : ''}` : 'Aucun bulletin généré pour ce mois'),
+    d.message && ligne(AlignLeft, 'Message de la RH', d.message),
+    ...ETAPES_A_TRAITER.filter((e) => d.validations?.[e.cle]).map((e) => ligne(Check, `${e.label} (${e.sigle})`, `${e.fait} par ${d.validations[e.cle].par || e.sigle}${d.validations[e.cle].le ? ` le ${formatDateShort(d.validations[e.cle].le.slice(0, 10))}` : ''}`, 'green')),
+    d.statut === 'refuse' && ligne(X, `Refusé par ${d.refus?.par || d.decidePar || '—'}${d.refus?.etape ? ` (étape ${ETAPES.find((e) => e.cle === d.refus.etape)?.label})` : ''}`, d.motifRefus || 'Aucun motif', 'red')
+  ].filter(Boolean)
 
   return (
-    <Modal open onClose={onClose} title="Autorisation de salaire" {...glassModalProps(BLEU)}
+    <Modal open onClose={onClose} title="Salaire à payer" {...glassModalProps(VERT)}
       footer={peut ? (refus ? (<>
         <Button variant="ghost" onClick={() => { setRefus(false); setTente(false) }}>Retour</Button>
-        <Button onClick={refuser} loading={envoi} style={{ backgroundColor: '#dc2626' }}><Send size={16} /> Envoyer le refus</Button>
+        <Button variant="danger" onClick={refuser} loading={envoi}><Send size={16} /> Envoyer le refus</Button>
       </>) : (<>
-        <Button variant="ghost" onClick={onClose}>Fermer</Button>
-        <Button onClick={() => setRefus(true)} style={{ backgroundColor: '#dc2626' }}><X size={16} /> Refuser</Button>
-        <Button onClick={valider} loading={envoi} style={{ backgroundColor: '#16a34a' }}><Check size={16} /> {etape.verbe}</Button>
+        <Button variant="ghost" onClick={onClose} className="mr-auto">Fermer</Button>
+        {/* Refuser reste discret (contour rouge) : l'action principale est de valider. */}
+        <Button variant="outline" onClick={() => setRefus(true)} className="!text-red-600 hover:!bg-red-50"><X size={16} /> Refuser</Button>
+        <Button onClick={valider} loading={envoi} style={{ background: `linear-gradient(145deg, #22c55e, ${VERT})` }}><Check size={16} /> {etape.verbe}</Button>
       </>)) : <Button variant="ghost" onClick={onClose}>Fermer</Button>}>
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-black text-white" style={{ background: avatarGradient(d.employeNom || '?') }} aria-hidden="true">{(d.employeNom || '?').trim().charAt(0).toUpperCase()}</span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-extrabold text-gray-800">{d.employeNom}</p>
-            <p className="text-xs text-gray-500">Salaire de {moisLabel(d.mois)}</p>
+      <div className="space-y-3">
+        {/* En-tête : l'employé, le mois, l'état, puis le montant en grand sur une carte « rémunération » verte. */}
+        <div className="relative overflow-hidden rounded-3xl border border-white/70 p-4 text-white shadow-[0_18px_34px_-20px_rgba(21,128,61,0.9),inset_0_1px_0_rgba(255,255,255,0.35)]"
+          style={{ background: `linear-gradient(135deg, #16a34a, ${VERT} 55%, #14532d)` }}>
+          <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-white/10 blur-xl" />
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />
+          <div className="relative flex items-center gap-3">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-white/80 text-lg font-black text-white shadow-[0_8px_16px_-8px_rgba(0,0,0,0.6)]" style={{ background: avatarGradient(d.employeNom || '?') }} aria-hidden="true">{(d.employeNom || '?').trim().charAt(0).toUpperCase()}</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-lg font-extrabold leading-tight">{d.employeNom}</p>
+              <p className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-px text-[11px] font-bold"><CalendarDays size={11} aria-hidden="true" />Salaire de {moisLabel(d.mois)}</p>
+            </div>
+            <Badge tone={st.tone}>{st.label}</Badge>
           </div>
-          <Badge tone={st.tone}>{st.label}</Badge>
+          <div className="relative mt-4 flex items-end justify-between gap-3 border-t border-white/20 pt-3">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/80"><Wallet size={14} aria-hidden="true" />Montant à payer</span>
+            <span className="text-3xl font-black tabular-nums leading-none tracking-tight">{formatMoney(d.montant)}</span>
+          </div>
         </div>
-        <p className="rounded-3xl border border-white/40 py-3 text-center text-2xl font-black tabular-nums text-white shadow-[0_12px_24px_-14px_rgba(2,132,199,0.7)]" style={{ background: `linear-gradient(135deg, ${BLEU}, #0c4a6e)` }}>{formatMoney(d.montant)}</p>
-        <div className="rounded-2xl border border-white/80 bg-white/70 px-3 py-2.5 backdrop-blur-md">
-          <span className="mb-3 block text-[11px] font-semibold uppercase tracking-wide text-gray-500">Circuit de la demande</span>
+
+        <div className="rounded-3xl border border-white/80 bg-white/75 px-3 pb-3 pt-2.5 shadow-[0_10px_24px_-18px_rgba(15,23,42,0.5),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md">
+          <span className="mb-3 block text-[10.5px] font-bold uppercase tracking-wider text-gray-400">Circuit de la demande</span>
           <ChapeletAutorisation d={d} users={users} />
         </div>
-        {ligne(UserRound, 'Demandé par', `${d.creePar || 'la RH'}${d.creeLe ? ` le ${formatDateShort(d.creeLe.slice(0, 10))}` : ''}`)}
-        {ligne(Wallet, 'Bulletin du mois', bulletin ? `${STATUTS_BULLETIN[bulletin.statut]?.label || bulletin.statut}${bulletin.statut !== 'paye' && etape?.cle === 'autorisation' ? ' : passera à Payé à la fin du circuit' : ''}` : 'Aucun bulletin généré pour ce mois')}
-        {d.message && ligne(AlignLeft, 'Message de la RH', d.message)}
-        {ETAPES_A_TRAITER.filter((e) => d.validations?.[e.cle]).map((e) => ligne(Check, `${e.label} (${e.sigle})`, `${e.fait} par ${d.validations[e.cle].par || e.sigle}${d.validations[e.cle].le ? ` le ${formatDateShort(d.validations[e.cle].le.slice(0, 10))}` : ''}`, 'green'))}
-        {d.statut === 'refuse' && ligne(X, `Refusé par ${d.refus?.par || d.decidePar || '—'}${d.refus?.etape ? ` (étape ${ETAPES.find((e) => e.cle === d.refus.etape)?.label})` : ''}`, d.motifRefus || 'Aucun motif', 'red')}
+
+        <div className="divide-y divide-gray-100 overflow-hidden rounded-3xl border border-white/80 bg-white/75 shadow-[0_10px_24px_-18px_rgba(15,23,42,0.5),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md">
+          {lignes}
+        </div>
+
         {peut && refus && (
-          <div className="ed-entree">
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">Motif du refus <span className="text-red-500">*</span></label>
-            <textarea rows={3} autoFocus value={motif} onChange={(e) => setMotif(e.target.value)} className="input-base" placeholder="Expliquez pourquoi : la RH recevra ce motif" />
+          <div className="ed-entree rounded-3xl border border-red-100 bg-red-50/70 p-3">
+            <label htmlFor="motif-refus-salaire" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-red-700">Motif du refus <span className="text-red-500">*</span></label>
+            <textarea id="motif-refus-salaire" rows={3} autoFocus value={motif} onChange={(e) => setMotif(e.target.value)} className="input-base" placeholder="Expliquez pourquoi : la RH recevra ce motif" />
             {motifManquant && <p className="mt-1 text-xs font-medium text-red-600" role="alert">Le motif est obligatoire pour refuser.</p>}
           </div>
         )}
-        {peut && !refus && <p className="flex items-center gap-2 text-xs text-gray-500"><Clock3 size={14} aria-hidden="true" /> Étape en cours : {etape.label} ({etape.sigle}). Un refus est renvoyé à {d.creePar || 'la RH'} avec son motif.</p>}
+        {peut && !refus && (
+          <p className="flex items-start gap-2 rounded-2xl px-3 py-2 text-xs font-medium" style={{ background: etape.fond, color: etape.coul }}>
+            <Clock3 size={14} className="mt-px shrink-0" aria-hidden="true" />
+            <span>À vous : {etape.label} ({etape.sigle}). Un refus est renvoyé à {d.creePar || 'la RH'} avec son motif.</span>
+          </p>
+        )}
       </div>
     </Modal>
   )

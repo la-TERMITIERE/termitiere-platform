@@ -60,5 +60,11 @@ export default defineConfig({
       manifest: false // on utilise public/manifest.json
     })
   ],
-  server: { port: 5173, host: true }
+  // En local, Vite ne sert pas les fonctions Netlify : sans ce relais, la connexion
+  // retombait sur un compte Firebase sans rôle et la base refusait les données (RH vide).
+  server: {
+    port: 5173,
+    host: true,
+    proxy: { '/.netlify/functions': { target: 'https://latermitiere-app.netlify.app', changeOrigin: true, secure: true } }
+  }
 })

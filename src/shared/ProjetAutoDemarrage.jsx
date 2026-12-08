@@ -35,7 +35,7 @@ export default function ProjetAutoDemarrage() {
           module: 'projet', forRoles: FULL_ACCESS_ROLES, forUsers, link: '/projet/projets/liste', state: { openProjetId: p.id }
         })
         if (forUsers.length) {
-          pushToUsers(forUsers, { title: '🚀 Projet démarré automatiquement', body: p.nom, url: '/projet/projets/liste' })
+          pushToUsers(forUsers, { title: '🚀 Projet démarré automatiquement', body: p.nom, url: '/projet/projets/liste', module: 'projet' })
         }
       } catch (e) { /* best effort — un autre client réessaiera au prochain tick */ }
     }

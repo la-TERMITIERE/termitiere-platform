@@ -11,7 +11,7 @@ import { useLocation } from 'react-router-dom'
 import { useCollection } from './useFirestore'
 import { useAuth } from './useAuth'
 import { updateItem, setItem } from '../core/db'
-import { useAlertesStore, setBadgeApp } from '../core/alertes'
+import { useAlertesStore, setBadgeApp, alerteCoupee } from '../core/alertes'
 import { peutVoirNotifSiteGym } from '../core/gymSites'
 import { sansTiretLong } from '../core/notify'
 
@@ -44,6 +44,9 @@ function isFor(n, user, role) {
 // on masque celles des autres modules pour ne pas mélanger les acteurs.
 // Sur le portail (aucun module actif), tout est visible (vue d'ensemble) — mais
 // jamais un module auquel l'utilisateur n'a pas accès (cf. hasModule ci-dessous).
+// Adressée nommément (réponse à une demande, décaissement…) : la personne doit la voir, même sans accès au module expéditeur.
+const adresseeA = (n, user) => (n.forUsers || []).some((u) => !!u && (u === user?.uid || u === user?.login))
+
 function matchesModule(n, activeModule) {
   if (!activeModule) return true
   if (!n.module) return true // notifs globales (compte, système…)
@@ -116,7 +119,7 @@ export function useNotifications() {
       data
         .filter((n) =>
           isFor(n, user, role) &&
-          (!n.module || hasModule(n.module)) &&
+          (!n.module || hasModule(n.module) || adresseeA(n, user)) &&
           !eteinte(n)
         )
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
@@ -126,8 +129,9 @@ export function useNotifications() {
 
   // Ce qu'affiche la cloche : cloisonné au module courant.
   const mine = useMemo(
-    () => toutes.filter((n) => matchesModule(n, activeModule)),
-    [toutes, activeModule]
+    // Un module que la personne n'a pas ne s'ouvre jamais : ses réponses s'affichent là où elle se trouve.
+    () => toutes.filter((n) => matchesModule(n, activeModule) || !hasModule(n.module)),
+    [toutes, activeModule, hasModule]
   )
 
   // Notifications non-lues (non dismissées)
@@ -155,6 +159,7 @@ export function useNotifications() {
       shownRef.current.add(n.id)
       if ((n.createdAt || 0) < MOUNT_TS) continue
       if (aMarque(n, 'readBy', user.uid)) continue
+      if (alerteCoupee(n.module)) continue
       const urgent = TYPES_URGENTS.includes(n.type)
       if (document.visibilityState === 'hidden') {
         notifSysteme(n)

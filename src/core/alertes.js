@@ -15,6 +15,28 @@ export const setSonActif = (v) => {
   try { localStorage.setItem(CLE_SON, v ? '1' : '0') } catch { /* ignore */ }
 }
 
+// Notifications de cet appareil : coupées depuis les Paramètres, plus de bandeau, de son ni de notification système.
+// Elles restent visibles dans la cloche.
+const CLE_NOTIFS = 'termitiere_notif_actives'
+export const notifsActives = () => {
+  try { return localStorage.getItem(CLE_NOTIFS) !== '0' } catch { return true }
+}
+export const setNotifsActives = (v) => {
+  try { localStorage.setItem(CLE_NOTIFS, v ? '1' : '0') } catch { /* ignore */ }
+}
+
+// Modules coupés un par un sur cet appareil. La liste part aussi avec l'abonnement push : l'expéditeur la respecte, appli fermée comprise.
+const CLE_MUETS = 'termitiere_notif_muets'
+export const modulesMuets = () => {
+  try { const v = JSON.parse(localStorage.getItem(CLE_MUETS)); return Array.isArray(v) ? v : [] } catch { return [] }
+}
+export const reglerModuleMuet = (module, muet) => {
+  const reste = modulesMuets().filter((m) => m !== module)
+  try { localStorage.setItem(CLE_MUETS, JSON.stringify(muet ? [...reste, module] : reste)) } catch { /* ignore */ }
+}
+// Vrai si cet appareil ne doit pas alerter pour une notification de ce module.
+export const alerteCoupee = (module) => !notifsActives() || (!!module && modulesMuets().includes(module))
+
 // ── Son : petit « ding » synthétisé (aucun fichier audio à charger) ───────────
 // Les navigateurs bloquent l'audio tant que l'utilisateur n'a pas interagi avec
 // la page : on crée le contexte à la 1re interaction et on le réveille ensuite.

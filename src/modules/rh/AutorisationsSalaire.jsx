@@ -1,7 +1,8 @@
 // RH : Autorisation de salaire (Temps & Paie). La RH demande l'autorisation de payer le salaire d'un employé. La demande suit un circuit :
 // 1 Demande (RH) → 2 Validation (DF) → 3 Approbation (GE) → 4 Autorisation (PAU). Chaque étape est cochée quand la personne valide ; à la fin,
 // le bulletin du mois passe à « Payé ». Enregistré dans rh_autorisations_salaire : statut en_attente → autorise ou refuse.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ShieldCheck, Plus, UserRound, CalendarDays, Wallet, AlignLeft, Clock3, BadgeCheck, Ban, ChevronRight, Trash2, Pencil } from 'lucide-react'
 import { usePeutSupprimerRh, supprimerAvecRetour } from './suppression'
 import ChampRecherche, { correspond } from '../../shared/ui/ChampRecherche'
@@ -12,7 +13,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { addItem, updateItem, removeItem } from '../../core/db'
 import { notify } from '../../core/notify'
 import { toast } from '../../core/notifications'
-import { formatMoney, formatDateShort, todayStr } from '../../utils/formatters'
+import { formatDateShort, todayStr } from '../../utils/formatters'
 import { avatarGradient } from '../../utils/color'
 import { COL } from './store/rhStore'
 import DetailAutorisationSalaire, { ETAPES, MiniatureCircuit, ChapeletAutorisation, STATUTS_AUTORISATION as STATUTS, moisLabel, peutDeciderAutorisation } from './DetailAutorisationSalaire'
@@ -34,6 +35,14 @@ export default function AutorisationsSalaire() {
   const [modal, setModal] = useState(null)
   const [detailId, setDetailId] = useState(null)
   const [tente, setTente] = useState(false)
+  // Clic sur une notification : le lien porte ?demande=<id> et ouvre directement le détail (où se lit le salaire).
+  const [params, setParams] = useSearchParams()
+  const demandeLien = params.get('demande')
+  useEffect(() => {
+    if (!demandeLien || !demandes.some((d) => d.id === demandeLien)) return
+    setDetailId(demandeLien)
+    setParams((p) => { p.delete('demande'); return p }, { replace: true })
+  }, [demandeLien, demandes, setParams])
 
   const actifs = useMemo(() => employes.filter((e) => (e.statut || 'actif') === 'actif'), [employes])
   const peutDecider = (d) => peutDeciderAutorisation(d, user, role)
@@ -68,7 +77,7 @@ export default function AutorisationsSalaire() {
       } catch (err) { toast.error(err?.message || 'Correction impossible : réessayez') }
       return
     }
-    await addItem(COL.autorisationsSalaire, {
+    const nouvelId = await addItem(COL.autorisationsSalaire, {
       employeId: emp.id, employeNom: emp.nom, mois: modal.mois, montant, bulletinId: bulletin?.id || '',
       message: (modal.message || '').trim(), statut: 'en_attente', validations: {},
       creePar: user?.nom || '', creeParUid: user?.uid || '', creeLe: new Date().toISOString()
@@ -76,8 +85,8 @@ export default function AutorisationsSalaire() {
     // Étape 2 : la Validation (DF) est avertie, par cloche, push et alerte sur sa page d'accueil.
     await notify({
       type: 'demande', title: '💰 Autorisation de salaire à traiter',
-      body: `${emp.nom} : ${formatMoney(montant)} pour ${moisLabel(modal.mois)}. Demande de ${user?.nom || 'la RH'}, à vous de ${premiereEtape.verbe.toLowerCase()}.`,
-      module: 'rh', forRoles: [premiereEtape.role], excludeUid: user?.uid, link: '/rh/autorisations-salaire'
+      body: `Salaire de ${emp.nom} pour ${moisLabel(modal.mois)}. Demande de ${user?.nom || 'la RH'}, à vous de ${premiereEtape.verbe.toLowerCase()}.`,
+      module: 'rh', forRoles: [premiereEtape.role], excludeUid: user?.uid, link: `/rh/autorisations-salaire?demande=${nouvelId}`
     }).catch(() => {})
     toast.success(`Demande envoyée : à ${premiereEtape.verbe.toLowerCase()} par ${premiereEtape.sigle} ✓`)
     setModal(null); setTente(false)
@@ -137,7 +146,8 @@ export default function AutorisationsSalaire() {
                 {d.statut === 'refuse' && d.motifRefus && <p className="truncate text-xs font-medium text-red-600">Refusée : {d.motifRefus}</p>}
               </div>
               <div className="relative flex flex-col items-end gap-1">
-                <span className="rounded-xl bg-gradient-to-br from-slate-800 to-slate-900 px-2.5 py-1 text-sm font-black tabular-nums text-white shadow-[0_8px_14px_-8px_rgba(15,23,42,0.8),inset_0_1px_0_rgba(255,255,255,0.2)]">{formatMoney(d.montant)}</span>
+                {/* Le montant reste caché dans la liste : il ne s'affiche qu'en ouvrant le détail. */}
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200/80 bg-sky-50/80 px-2.5 py-1 text-xs font-bold text-sky-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-colors group-hover:bg-sky-100"><Wallet size={13} aria-hidden="true" />Voir le salaire</span>
                 <span className="flex items-center gap-1.5">
                   {mienne && <span className="animate-pulse rounded-full bg-violet-600 px-2 py-px text-[10px] font-bold text-white shadow-[0_0_0_3px_rgba(124,58,237,0.18)]">À traiter</span>}
                   <Badge tone={st.tone}>{st.label}</Badge>

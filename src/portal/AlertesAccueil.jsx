@@ -65,6 +65,8 @@ export default function AlertesAccueil({ items, titre = 'À traiter', liens = {}
   }, [items])
 
   if (!items.length) return null
+  // Couleur du bandeau : celle de la catégorie quand il n'y en a qu'une (ex. vert « rémunération » pour les salaires), sinon le bleu commun.
+  const accent = groupes.length === 1 && groupes[0].couleur ? groupes[0].couleur : '#0284c7'
   // Masqué pour ce créneau, sauf si une demande nouvelle est apparue depuis.
   const dejaVues = new Set(ferme?.ids || [])
   const masque = ferme && ferme.ts >= debutCreneau(maintenant) && items.every((it) => dejaVues.has(it.id))
@@ -84,16 +86,16 @@ export default function AlertesAccueil({ items, titre = 'À traiter', liens = {}
         <section aria-label={titre} className="ed-entree mb-5">
           <div role="button" tabIndex={0} onClick={() => setOuvert(true)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOuvert(true) } }}
             className="group relative flex cursor-pointer flex-wrap items-center gap-3 overflow-hidden rounded-[1.75rem] border border-white/70 p-3 pr-2 shadow-[0_18px_36px_-22px_rgba(7,89,133,0.55),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl backdrop-saturate-150 transition-all hover:-translate-y-0.5 hover:shadow-[0_22px_40px_-20px_rgba(7,89,133,0.6),inset_0_1px_0_rgba(255,255,255,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284c7]/40 dark:border-white/10 sm:flex-nowrap sm:p-3.5"
-            style={{ background: 'linear-gradient(110deg, rgba(2,132,199,0.16) 0%, rgba(255,255,255,0.66) 42%, rgba(255,255,255,0.5) 100%)' }}>
+            style={{ background: `linear-gradient(110deg, color-mix(in srgb, ${accent} 16%, transparent) 0%, rgba(255,255,255,0.66) 42%, rgba(255,255,255,0.5) 100%)` }}>
             <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/55 to-transparent dark:from-white/10" />
             <span aria-hidden="true" className="pointer-events-none absolute -left-12 top-0 h-full w-10 -skew-x-12 bg-white/50 opacity-0 blur-sm transition-all duration-700 group-hover:left-[105%] group-hover:opacity-100" />
-            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={icone3D('#0284c7')}>
+            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={icone3D(accent)}>
               <BellRing size={20} aria-hidden="true" />
-              <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full border-2 border-white bg-sky-600 px-1 text-[10px] font-black tabular-nums text-white">{items.length}</span>
+              <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full border-2 border-white px-1 text-[10px] font-black tabular-nums text-white" style={{ background: accent }}>{items.length}</span>
             </span>
             <div className="relative min-w-0 flex-1 basis-56">
               <p className="flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                <span className="relative flex h-2 w-2" aria-hidden="true"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-sky-400 opacity-70 motion-reduce:hidden" /><span className="relative inline-flex h-2 w-2 rounded-full bg-sky-600" /></span>
+                <span className="relative flex h-2 w-2" aria-hidden="true"><span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 motion-reduce:hidden" style={{ background: accent }} /><span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: accent }} /></span>
                 {titre}
               </p>
               <div className="mt-1 flex flex-wrap gap-1.5">
@@ -106,7 +108,7 @@ export default function AlertesAccueil({ items, titre = 'À traiter', liens = {}
               </div>
             </div>
             <span className="relative inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-2 text-xs font-extrabold text-white shadow-[0_8px_16px_-8px_rgba(2,132,199,0.8),inset_0_1px_0_rgba(255,255,255,0.45)]"
-              style={{ background: 'linear-gradient(145deg, #38a3dc, #0284c7)' }}>
+              style={{ background: `linear-gradient(145deg, color-mix(in srgb, ${accent} 75%, white), ${accent})` }}>
               <Search size={13} aria-hidden="true" />Voir les demandes<ChevronRight size={13} aria-hidden="true" />
             </span>
             {groupes.filter((g) => liens[g.cat]).map((g) => (

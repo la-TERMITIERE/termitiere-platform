@@ -70,7 +70,8 @@ export default function AutoApproveDemandes() {
         pushToUsers([d.demandeur], {
           title: 'Demande certifiée automatiquement ✅',
           body: `${d.num} : ${d.qte} × ${d.articleNom}`,
-          url: '/agro/demandes'
+          url: '/agro/demandes',
+          module: 'agro'
         })
       } catch (e) { /* best effort — un autre client réessaiera */ }
     }

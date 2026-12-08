@@ -1,5 +1,5 @@
 // Paramètres : accessibles à tous les utilisateurs connectés (comme Mon compte). Réglages de la personne et de l'appareil en grille bento
-// de cartes de verre : profil, mise à jour, apparence, notifications, application installée.
+// de cartes de verre : profil, mise à jour, apparence, notifications (activer ou désactiver, en tout ou module par module), application installée.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -13,7 +13,9 @@ import { useAuth } from '../hooks/useAuth'
 import { useTheme } from '../hooks/useTheme'
 import { usePreferences, TAILLES } from '../core/preferences'
 import { useMajStore, verifierMiseAJour, appliquerMiseAJour, viderCaches, installerApplication, VERSION_APP, DATE_CONSTRUCTION } from '../core/maj'
-import { subscribeToPush, pushSupported } from '../core/push'
+import { subscribeToPush, desabonnerPush, pushSupported } from '../core/push'
+import { notifsActives, setNotifsActives, modulesMuets, reglerModuleMuet } from '../core/alertes'
+import { MODULES } from '../shared/modules'
 import { roleLabel } from '../core/roles'
 import { toast } from '../core/notifications'
 import { avatarGradient } from '../utils/color'
@@ -55,15 +57,33 @@ function Interrupteur({ actif, onChange, label, aide }) {
   )
 }
 
+// Un module dans la liste des notifications : petite ligne à interrupteur, à la couleur du module.
+function InterrupteurModule({ module, actif, onChange }) {
+  return (
+    <button type="button" role="switch" aria-checked={actif} onClick={() => onChange(!actif)}
+      className="flex min-w-0 items-center gap-2 rounded-2xl border border-white/80 bg-white/60 px-2.5 py-2 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-all hover:bg-white/90 dark:border-white/10 dark:bg-white/5">
+      <module.icon size={15} className="shrink-0" style={{ color: actif ? module.color : '#94a3b8' }} aria-hidden="true" />
+      <span className={`min-w-0 flex-1 text-[11px] font-bold leading-tight ${actif ? 'text-gray-800 dark:text-gray-100' : 'text-gray-400'}`}>{module.nom}</span>
+      <span aria-hidden="true" className="relative h-4 w-7 shrink-0 rounded-full transition-colors" style={{ background: actif ? module.color : 'rgba(148,163,184,0.45)' }}>
+        <span className="absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all" style={{ left: actif ? '0.875rem' : '0.125rem' }} />
+      </span>
+    </button>
+  )
+}
+
 export default function Parametres() {
   const navigate = useNavigate()
-  const { user, roleReel: role, logout } = useAuth()
+  const { user, roleReel: role, logout, hasModule } = useAuth()
   const { mode, setMode } = useTheme()
   const { taille, reglerTaille, sansAnimations, reglerAnimations } = usePreferences()
   const maj = useMajStore()
 
   const [notifPerm, setNotifPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'unsupported')
   const [activation, setActivation] = useState(false)
+  const [choixNotifs, setChoixNotifs] = useState(notifsActives)
+  const notifsOn = notifPerm === 'granted' && choixNotifs
+  const [muets, setMuets] = useState(modulesMuets)
+  const mesModules = MODULES.filter((m) => hasModule(m.id))
   const [enLigne, setEnLigne] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
   const [application, setApplication] = useState(false)
   const iosSansInstall = estIOS() && !estInstallee() && !pushSupported()
@@ -97,6 +117,23 @@ export default function Parametres() {
         else toast.warning('Alertes activées à l’écran, mais l’abonnement « appli fermée » a échoué.')
       } else if (p === 'denied') toast.warning('Notifications refusées. Autorisez-les dans les réglages du navigateur pour être alerté.')
     } finally { setActivation(false) }
+  }
+  async function basculerNotifs(activer) {
+    if (activation) return
+    setNotifsActives(activer)
+    setChoixNotifs(activer)
+    if (activer) return activerNotifs()
+    setActivation(true)
+    try {
+      await desabonnerPush()
+      toast.success('Notifications désactivées sur cet appareil.')
+    } finally { setActivation(false) }
+  }
+  function basculerModule(id, actif) {
+    reglerModuleMuet(id, !actif)
+    setMuets(modulesMuets())
+    // L'abonnement est réécrit avec la nouvelle liste.
+    subscribeToPush(user)
   }
   async function testerNotif() {
     const options = { body: 'Test réussi : les alertes arrivent bien sur cet appareil.', icon: '/icon-192.png', tag: 'test-notification' }
@@ -195,12 +232,6 @@ export default function Parametres() {
             </div>
           ) : !pushSupported() ? (
             <p className="flex items-center gap-2 text-sm text-gray-500"><Smartphone size={16} /> Non disponible sur ce navigateur ou cet appareil.</p>
-          ) : notifPerm === 'granted' ? (
-            <div>
-              <p className="flex items-center gap-2 text-sm font-extrabold text-green-600 dark:text-green-400"><BellRing size={16} /> Activées sur cet appareil</p>
-              <p className="mt-1 text-xs text-gray-500">Demandes d’autorisation, validations et alertes vous parviennent, même application fermée.</p>
-              <Button className="mt-3" variant="outline" onClick={testerNotif}><Send size={15} /> Envoyer une notification de test</Button>
-            </div>
           ) : notifPerm === 'denied' ? (
             <div>
               <p className="flex items-center gap-2 text-sm font-extrabold text-red-600 dark:text-red-400"><BellOff size={16} /> Refusées</p>
@@ -208,8 +239,18 @@ export default function Parametres() {
             </div>
           ) : (
             <div>
-              <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">Recevez les demandes d’autorisation, sorties et validations sur cet appareil : même application fermée.</p>
-              <Button onClick={activerNotifs} loading={activation} style={{ backgroundColor: ROUGE }}><BellRing size={15} /> Activer les notifications</Button>
+              <Interrupteur actif={notifsOn} onChange={basculerNotifs} label="Notifications sur cet appareil"
+                aide={notifsOn ? 'Activées : les alertes vous parviennent, même application fermée.' : 'Désactivées : ni alerte ni son. La cloche garde vos messages.'} />
+              {notifsOn && mesModules.length > 0 && (
+                <div className="mt-3">
+                  <p className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wide text-gray-500">Par module</p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {mesModules.map((m) => <InterrupteurModule key={m.id} module={m} actif={!muets.includes(m.id)} onChange={(v) => basculerModule(m.id, v)} />)}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-gray-500">Un module coupé ne vous alerte plus sur cet appareil. Ses messages restent dans la cloche.</p>
+                </div>
+              )}
+              {notifsOn && <Button className="mt-3" variant="outline" onClick={testerNotif}><Send size={15} /> Envoyer une notification de test</Button>}
             </div>
           )}
         </ParamsCarte>
