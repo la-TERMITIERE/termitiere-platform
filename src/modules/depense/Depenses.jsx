@@ -15,7 +15,6 @@ import ChampRecherche from '../../shared/ui/ChampRecherche'
 import FiltrePeriode from '../../shared/ui/FiltrePeriode'
 import Compteur from '../../shared/ui/Compteur'
 import BoutonVerre from '../../shared/ui/BoutonVerre'
-import NouvelleDemandeModal from './NouvelleDemandeModal'
 import DotationFiche, { supprimerDotation } from './DotationFiche'
 import ChampBeneficiaire from './ChampBeneficiaire'
 import PillTabs from '../../shared/ui/PillTabs'
@@ -35,7 +34,7 @@ import { exportRapportExcel } from '../../utils/excelReport'
 import { SECTEURS, LOGISTIQUE_SITES, CATEGORIES_DEPENSE, STATUTS_DECAISSEMENT, NATURES_FLUX, natureFluxDefaut, MODES_PAIEMENT, MOIS_LABELS } from './data'
 import { budgetSecteur, depensesEntrepriseSecteurMois, depensesSecteurMois, totalDepenses, statutBudget, coutsMatieresBriqueterie, libelleSecteurSite, siteLogistiqueDe, siteDe, visibleDansEDepenses, secteursEtSites, seuilsBudgetDe } from './logic'
 import { REPORT_AUTO_DEPUIS } from './reportAuto'
-import { financementSiege, raisonAutorisation as raisonAutorisationPartagee, soumettreNouvelleDepense as soumettreNouvelleDepensePartagee } from './depenseActions'
+import { financementSiege, soumettreNouvelleDepense as soumettreNouvelleDepensePartagee } from './depenseActions'
 import { isFullAccessRole, FULL_ACCESS_ROLES, isReadOnlyRole, depenseRoleEffectif } from '../../core/roles'
 import { marquerVoletVu } from '../../shared/nouveautes'
 
@@ -191,7 +190,6 @@ export default function Depenses() {
   const [dotationVue, setDotationVue] = useState(null) // ligne de dotation dont on consulte la fiche
   const [dotationEdition, setDotationEdition] = useState(false) // true : la fiche s'ouvre directement en correction
   const [toDelete, setToDelete] = useState(null)
-  const [demandeOuverte, setDemandeOuverte] = useState(false) // fenêtre « Nouvelle demande » (onglet Faire une demande)
   const [retourModal, setRetourModal] = useState(null) // retour de reliquat : { d, montant, date, motif }
   const [retourSaving, setRetourSaving] = useState(false)
   const [motifSuppression, setMotifSuppression] = useState('')
@@ -496,12 +494,7 @@ export default function Depenses() {
     toast.success('Justificatif confirmé reçu ✓')
   }
 
-  // Raison pour laquelle une dépense (E-DÉPENSES uniquement — E-G.Pro a son propre
-  // circuit via les besoins) devient une demande d'autorisation, ou null si aucune.
-  // Utilisée pour l'indication en direct dans le formulaire, avant même d'enregistrer.
-  const raisonAutorisation = (d) => raisonAutorisationPartagee(d, { budgets, depenses })
-
-  // Crée une nouvelle dépense en appliquant le circuit d'autorisation (partagé avec
+  // Crée une nouvelle dépense : décaissée aussitôt, sans validation (partagé avec
   // RecettesDepenses.jsx → bouton « Ajouter une dépense » de chaque secteur métier).
   const soumettreNouvelleDepense = (d) => soumettreNouvelleDepensePartagee(d, { user, budgets, depenses, seuils })
 
@@ -522,12 +515,8 @@ export default function Depenses() {
     setSaving(true)
     try {
       if (modal.isNew) {
-        const { statutInitial } = await soumettreNouvelleDepense(d)
-        toast.success(
-          statutInitial === 'en_attente'
-            ? 'Demande de décaissement soumise : en attente d\'autorisation ✓'
-            : 'Dépense enregistrée ✓'
-        )
+        await soumettreNouvelleDepense(d)
+        toast.success('Dépense enregistrée ✓')
       } else {
         const secteur = SECTEURS.find((s) => s.id === d.secteurId)
         // On note qui a renseigné la destination et l'origine (suivi de l'affectation des anciennes dépenses).
@@ -547,20 +536,15 @@ export default function Depenses() {
     }
   }
 
-  // Ajout multiple (lot) : enregistre plusieurs dépenses d'un seul coup. Chaque ligne
-  // complète suit le même circuit (décaissée ou demande PAU selon le montant/imprévu).
+  // Ajout multiple (lot) : enregistre plusieurs dépenses d'un seul coup, décaissées aussitôt.
   async function enregistrerLot() {
     if (savingLot) return
     const valides = (lot || []).filter((r) => r.secteurId && ((r.secteurId !== 'logistique' && r.secteurId !== 'gym') || r.site) && r.categorie && Number(r.montant) > 0 && r.date)
     if (valides.length === 0) return toast.error('Aucune ligne complète à enregistrer (secteur, site pour Logistique, salle pour MAXI-GYM, catégorie, montant, date)')
     setSavingLot(true)
     try {
-      let nbDemandes = 0
-      for (const r of valides) {
-        const { statutInitial } = await soumettreNouvelleDepense(r)
-        if (statutInitial === 'en_attente') nbDemandes++
-      }
-      toast.success(`${valides.length} dépense(s) enregistrée(s)${nbDemandes ? ` · ${nbDemandes} demande(s) envoyée(s) au PAU` : ''} ✓`)
+      for (const r of valides) await soumettreNouvelleDepense(r)
+      toast.success(`${valides.length} dépense(s) enregistrée(s) ✓`)
       setLot(null)
     } finally {
       setSavingLot(false)
@@ -671,10 +655,7 @@ export default function Depenses() {
 
       {/* Actions sous la bande : export, ajout multiple, nouvelle dépense (animée). */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Onglets : la liste des dépenses, et « Faire une demande » (ouvre la demande de décaissement, envoyée au PAU, à la GE, à l'Info et à la direction). */}
-        <PillTabs taille="sm" active="depenses" accent="#B45309" onChange={(id) => { if (id === 'demande') setDemandeOuverte(true) }}
-          tabs={[{ id: 'depenses', label: 'Dépenses', icone: Receipt }, ...(lectureSeule ? [] : [{ id: 'demande', label: 'Faire une demande', icone: Send, accent: '#0d9488' }])]} />
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 sm:ml-auto">
         <Button variant="outline" onClick={exportExcel} disabled={liste.length === 0}><FileSpreadsheet size={16} /> Export Excel</Button>
         {!lectureSeule && <Button variant="outline" onClick={openLot}><Layers size={16} /> Ajout multiple</Button>}
         {!lectureSeule && (
@@ -682,7 +663,6 @@ export default function Depenses() {
         )}
         </div>
       </div>
-      <NouvelleDemandeModal open={demandeOuverte} onClose={() => setDemandeOuverte(false)} />
       <Modal open={recapOuvert} onClose={() => setRecapOuvert(false)} size="lg" title={`Budget alloué : tous secteurs · ${MOIS_LABELS[moisKpi - 1]} ${anneeKpi}`}
         {...glassModalProps('#0d9488')}
         footer={<Button variant="ghost" onClick={() => setRecapOuvert(false)}>Fermer</Button>}>
@@ -1120,14 +1100,6 @@ export default function Depenses() {
                   ))}
                 </div>
               </FormGroup>
-              {modal.isNew && (() => {
-                const raison = raisonAutorisation(modal.data)
-                return raison ? (
-                  <p className="flex items-start gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700">
-                    💰 Cette dépense sera envoyée en demande d'autorisation au PAU : {raison}.
-                  </p>
-                ) : null
-              })()}
               <FormGroup label={<EtiqD icone={Wallet} couleur="#16a34a">Mode de paiement</EtiqD>}>
                 <div className="flex flex-wrap gap-2">
                   {MODES_PAIEMENT.map((m) => (
@@ -1248,7 +1220,7 @@ export default function Depenses() {
         {lot && (
           <div className="space-y-3">
             <p className="rounded-xl border border-amber-200/60 bg-amber-50/60 px-3 py-2 text-xs text-amber-800">
-              Renseignez chaque ligne (secteur, catégorie, montant, date). Les lignes incomplètes sont ignorées. Une ligne devient une <strong>demande envoyée au PAU</strong> si elle dépasse le budget restant du secteur ce mois-ci ; sinon elle est décaissée immédiatement.
+              Renseignez chaque ligne (secteur, catégorie, montant, date). Les lignes incomplètes sont ignorées. Chaque ligne est décaissée immédiatement.
             </p>
 
             <div className="hidden gap-2 px-2 text-[11px] font-bold uppercase tracking-wide text-gray-400 sm:grid sm:grid-cols-12">
@@ -1263,7 +1235,6 @@ export default function Depenses() {
 
             <div className="space-y-2">
               {lot.map((r, i) => {
-                const raison = raisonAutorisation(r)
                 return (
                   <div key={i} className="grid grid-cols-2 items-center gap-2 rounded-xl border border-gray-100 bg-white p-2 sm:grid-cols-12">
                     <div className="space-y-1 sm:col-span-2">
@@ -1286,7 +1257,6 @@ export default function Depenses() {
                     </div>
                     <div className="sm:col-span-2">
                       <Input type="number" min="0" value={r.montant} onChange={(e) => setLigne(i, 'montant', e.target.value)} placeholder="0" />
-                      {raison && <span className="mt-0.5 block text-[10px] font-semibold text-violet-600">→ demande PAU</span>}
                     </div>
                     <div className="sm:col-span-2">
                       <Input type="date" value={r.date} onChange={(e) => setLigne(i, 'date', e.target.value)} />

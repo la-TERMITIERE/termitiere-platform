@@ -18,9 +18,11 @@ import { JOURS_SEMAINE, horairesVides } from './data'
 import CoachFormModal from './CoachFormModal'
 import { candidatsAutoSuppression } from './purgeClient'
 import { exportRapportExcel } from '../../utils/excelReport'
-import { categorieLabel } from './data'
+import { categorieLabel, CATEGORIES_GYM } from './data'
 import { formatMoney, formatDateShort } from '../../utils/formatters'
 import { ChampUnite, BoutonGym } from './uiHelpers'
+import { ParamsAvecPromotions } from '../../shared/promotions/PromotionsParams'
+import { cleCategorie, cleArticle } from '../../shared/promotions/promotions'
 
 const COULEUR = '#E8850F'
 // Le mot RÉELLEMENT attendu est en minuscules sans accent, alors que l'écran
@@ -48,7 +50,7 @@ const COLLECTIONS_A_VIDER = [
   { nom: 'gym_reglements_partenaires', label: 'Règlements partenaires' }
 ]
 
-export default function Params() {
+function ReglagesParams() {
   const { user, role } = useAuth()
   const lectureSeule = !peutEcrireGym(role)
   const site = useSite()
@@ -400,4 +402,11 @@ export default function Params() {
       <CoachFormModal coachModal={coachModal} setCoachModal={setCoachModal} site={site} />
     </div>
   )
+}
+
+const CIBLES_GYM = [{ groupe: 'Catégories (séances et abonnements)', options: CATEGORIES_GYM.map((c) => ({ cle: cleCategorie(c.id), label: c.label })) }]
+
+// Paramètres : l'écran de réglages d'origine, plus l'onglet Promotions (réservé à l'administration).
+export default function Params() {
+  return <ParamsAvecPromotions secteur="gym" couleur={COULEUR} cibles={CIBLES_GYM}><ReglagesParams /></ParamsAvecPromotions>
 }

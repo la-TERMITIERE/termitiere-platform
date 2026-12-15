@@ -1,6 +1,7 @@
 // MAXI-GYM — génération de facture, déclenchée depuis l'enregistrement d'une
 // séance ou d'un abonnement (case à cocher dans leur formulaire respectif).
 import { addItem, getAll, getOne, updateAtomic, claimOnce, updateItem } from '../../core/db'
+import { traceDeSource } from '../../shared/promotions/promotions'
 import { audit } from '../../core/audit'
 import { todayStr } from '../../utils/formatters'
 
@@ -34,12 +35,13 @@ export async function numeroFactureSuivant(date, prefixeBase = 'FACT-GYM') {
 // `date` (optionnel) : date de la séance/l'abonnement D'ORIGINE — à passer systématiquement par l'appelant, sinon une
 // séance antidatée se retrouve facturée à la date de saisie. `clientId` : fiche du client. `modePaiement` : espèces,
 // Mobile Money ou banque (pour la clôture de caisse). `avoir` : facture négative = remboursement (préfixe AVOIR-GYM).
-export async function genererFactureGym({ sourceType, sourceId, clientNom, clientId, clientTelephone, categorie, description, montant, user, site, date, sexe, generatePDF, imprime = true, modePaiement = 'especes', avoir = false, versement = false, motif = '' }) {
+export async function genererFactureGym({ sourceType, sourceId, clientNom, clientId, clientTelephone, categorie, description, montant, user, site, date, sexe, generatePDF, imprime = true, modePaiement = 'especes', avoir = false, versement = false, motif = '', promo = null }) {
   const numero = await numeroFactureSuivant(date, avoir ? 'AVOIR-GYM' : 'FACT-GYM')
   const payload = {
     numero, date: date || todayStr(), sourceType, sourceId: sourceId || null, site: site || 'lome',
     clientNom, ...(clientId ? { clientId } : {}), sexe: sexe || '', clientTelephone: clientTelephone || '', categorie: categorie || '', description,
     montant: Number(montant) || 0, imprime: !!imprime, modePaiement,
+    ...traceDeSource(promo),
     ...(avoir ? { avoir: true } : {}), ...(versement ? { versement: true } : {}), ...(motif ? { motif } : {}),
     enregistrePar: user?.nom || user?.login || '—', enregistreParUid: user?.uid || null, createdAt: Date.now()
   }
@@ -68,7 +70,7 @@ export async function genererFactureGym({ sourceType, sourceId, clientNom, clien
     await generatePDF({
       numero: payload.numero, date: payload.date,
       client: { nom: clientNom, tel: clientTelephone || '' },
-      lignes: [{ article: description, qte: 1, prixUnit: payload.montant, total: payload.montant }],
+      lignes: [{ article: description, qte: 1, prixUnit: payload.montant, total: payload.montant, ...traceDeSource(promo) }],
       totalHT: payload.montant, totalTTC: payload.montant
     })
   }

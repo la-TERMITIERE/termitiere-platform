@@ -16,6 +16,8 @@ import { exportRapportExcel } from '../../utils/excelReport'
 import { formatDateShort, todayStr } from '../../utils/formatters'
 import { useSite, matchSite, siteLabel } from './site/useSite'
 import { COULEUR_MODULE } from '../../utils/color'
+import { ParamsAvecPromotions } from '../../shared/promotions/PromotionsParams'
+import { cleCategorie, cleArticle } from '../../shared/promotions/promotions'
 
 // Collections logistique sauvegardées/restaurées par l'export/import JSON.
 const JSON_COLS = ['logistique_inventaires', 'logistique_factures', 'logistique_prestations', 'logistique_demandes', 'logistique_retours', 'logistique_clients']
@@ -35,7 +37,7 @@ const RESET_COLLECTIONS = [
   { id: 'logistique_retours', label: 'Retours matériel' }
 ]
 
-export default function Params() {
+function ReglagesParams() {
   const { role } = useAuth()
   const site = useSite()
   const { data: allInventaires } = useCollection('logistique_inventaires')
@@ -291,4 +293,14 @@ export default function Params() {
       </Modal>
     </div>
   )
+}
+
+// Paramètres : l'écran de réglages d'origine, plus l'onglet Promotions (réservé à l'administration).
+export default function Params() {
+  const materiel = useLogistiqueStore((s) => s.materiel)
+  const cibles = [
+    { groupe: 'Catégories de matériel', options: [...new Set(materiel.map((m) => m.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')).map((c) => ({ cle: cleCategorie(c), label: c })) },
+    { groupe: 'Matériel', options: [...materiel].sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr')).map((m) => ({ cle: cleArticle(m.id), label: m.nom })) }
+  ].filter((g) => g.options.length)
+  return <ParamsAvecPromotions secteur="logistique" couleur={COULEUR_MODULE.logistique} cibles={cibles}><ReglagesParams /></ParamsAvecPromotions>
 }

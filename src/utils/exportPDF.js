@@ -233,7 +233,9 @@ export async function genererDocumentPDF(facture, type = 'FACTURE', module = 'de
     head: [['N°', 'Désignation / Article', 'Qté', 'Prix unitaire (FCFA)', 'Montant (FCFA)']],
     body: (facture.lignes || []).map((l, i) => [
       String(i + 1),
-      l.article || '—',
+      (l.article || '—') + (Number(l.reduction) > 0 && Number(l.prixNormal) > 0
+        ? `\nPromotion ${l.promoNom || ''} : prix normal ${fmtMontant(l.prixNormal)}, réduction -${fmtMontant(l.reduction)}`
+        : ''),
       String(l.qte),
       fmtMontant(l.prixUnit),
       fmtMontant(l.total)

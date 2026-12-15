@@ -15,6 +15,7 @@ import { usePeutSupprimerRh } from './suppression'
 import { BoutonBande } from '../../shared/ui/BandeauVolet'
 import ChampAutocomplete from '../../shared/forms/ChampAutocomplete'
 import { MODULES_DEPARTEMENTS, CATEGORIES_DEPARTEMENT, categorieAuto, visuelDepartement, LogoDepartement } from './departementsVisuel'
+import { TuileResume, RangeeResume, BarreFiltres, FiltreMenu } from './TuilesResume'
 
 const vide = () => ({ nom: '', responsable: '', description: '', moduleId: '', logo: '', categorie: '', categorieLibelle: '' })
 
@@ -28,6 +29,7 @@ export default function Departements() {
   const [tente, setTente] = useState(false) // une validation a déjà échoué : le champ obligatoire est signalé
   const [propositions, setPropositions] = useState(false) // liste des modules proposés sous le nom
   const [filtreCat, setFiltreCat] = useState('') // catégorie affichée (vide = toutes)
+  const [filtreResp, setFiltreResp] = useState('') // '' | 'avec' | 'sans' responsable
   const fichier = useRef(null)
   const ouvrir = (d) => { setTente(false); setPropositions(false); setModal(d) }
 
@@ -49,7 +51,10 @@ export default function Departements() {
     return Object.keys(n).map((cle) => ({ ...vues[cle], id: cle, nb: n[cle] }))
       .sort((a, b) => CATEGORIES_DEPARTEMENT.findIndex((x) => x.id === a.id.split(':')[0]) - CATEGORIES_DEPARTEMENT.findIndex((x) => x.id === b.id.split(':')[0]) || a.label.localeCompare(b.label, 'fr'))
   }, [liste])
-  const affiches = filtreCat ? liste.filter((d) => visuelDepartement(d).categorie.cle === filtreCat) : liste
+  const affiches = liste.filter((d) => (!filtreCat || visuelDepartement(d).categorie.cle === filtreCat)
+    && (!filtreResp || (filtreResp === 'avec') === !!(d.responsable || '').trim()))
+  const totalEmployes = liste.reduce((s, d) => s + effectif(d.nom), 0)
+  const sansResponsable = liste.filter((d) => !(d.responsable || '').trim()).length
 
   // Modules encore disponibles comme département (ceux déjà ajoutés sont écartés, sauf celui qu'on modifie), filtrés par ce qui est tapé.
   const modulesDispo = useMemo(() => {
@@ -108,19 +113,19 @@ export default function Departements() {
       <PageHeader icon={Factory} sousModule="Équipe" titre="Départements" sousTitre="Chaque département est un module de l'entreprise : responsable, logo et effectifs."
         action={<BoutonBande anime icone={Plus} onClick={() => ouvrir(vide())}>Nouveau département</BoutonBande>} />
 
-      {categoriesPresentes.length > 1 && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer par catégorie">
-          <button type="button" onClick={() => setFiltreCat('')} data-actif={!filtreCat} aria-pressed={!filtreCat} className="puce-verre rounded-full px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide" style={{ '--puce': '#0284c7' }}>Toutes ({liste.length})</button>
-          {categoriesPresentes.map((c) => {
-            const Ic = c.icone
-            return (
-              <button key={c.id} type="button" onClick={() => setFiltreCat(filtreCat === c.id ? '' : c.id)} data-actif={filtreCat === c.id} aria-pressed={filtreCat === c.id}
-                className="puce-verre inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold" style={{ '--puce': c.couleur }}>
-                <Ic size={13} aria-hidden="true" />{c.label} ({c.nb})
-              </button>
-            )
-          })}
-        </div>
+      {liste.length > 0 && (
+        <RangeeResume>
+          <TuileResume icone={Building2} couleur="#0284c7" valeur={liste.length} libelle="Départements" />
+          <TuileResume icone={Users} couleur="#16a34a" valeur={totalEmployes} libelle="Employés" />
+          <TuileResume icone={UserRound} couleur="#d97706" valeur={sansResponsable} libelle="Sans responsable" />
+        </RangeeResume>
+      )}
+
+      {liste.length > 1 && (
+        <BarreFiltres actif={!!(filtreCat || filtreResp)} onReset={() => { setFiltreCat(''); setFiltreResp('') }}>
+          {categoriesPresentes.length > 1 && <FiltreMenu icone={Tag} label="Catégorie" value={filtreCat} onChange={setFiltreCat} toutes="Toutes" options={categoriesPresentes.map((c) => ({ value: c.id, label: `${c.label} (${c.nb})` }))} />}
+          <FiltreMenu icone={UserRound} label="Responsable" value={filtreResp} onChange={setFiltreResp} toutes="Tous" options={[{ value: 'avec', label: 'Avec responsable' }, { value: 'sans', label: 'Sans responsable' }]} />
+        </BarreFiltres>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -131,25 +136,22 @@ export default function Departements() {
           return (
             <div key={d.id || d.nom} role="button" tabIndex={0} aria-label={`Voir le département ${d.nom}`}
               onClick={() => setDetail(d)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(d) } }}
-              className="ed-entree group relative cursor-pointer overflow-hidden rounded-[1.75rem] p-4 outline-none backdrop-blur-2xl backdrop-saturate-150 transition-all duration-200 hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-sky-400 sm:p-5"
+              className="ed-entree group relative cursor-pointer overflow-hidden rounded-[1.75rem] p-4 outline-none backdrop-blur-2xl backdrop-saturate-150 border border-white/70 shadow-[0_18px_36px_-24px_rgba(26,26,26,0.5),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-1px_0_rgba(255,255,255,0.35)] transition-all duration-200 hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-sky-400 sm:p-5"
               style={{
-                background: `linear-gradient(150deg, ${c}40 0%, rgba(255,255,255,0.62) 55%, ${c}14 100%)`,
-                border: `1px solid ${c}55`,
-                boxShadow: `0 22px 40px -24px ${c}, 0 2px 0 rgba(255,255,255,0.9) inset, 0 -14px 24px -20px ${c}66 inset`,
-                animationDelay: `${Math.min(i, 8) * 60}ms`
+                background: `linear-gradient(155deg, ${c}22 0%, rgba(255,255,255,0.5) 50%, rgba(255,255,255,0.68) 100%)`,
+                animationDelay: `${Math.min(i, 8) * 55}ms`
               }}>
-              <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full opacity-30 blur-3xl transition-opacity group-hover:opacity-50" style={{ background: c }} />
-              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/45 to-transparent" />
-              <v.Icone aria-hidden="true" size={120} strokeWidth={1.2} className="pointer-events-none absolute -bottom-6 -right-4 rotate-[-12deg] opacity-[0.08] transition-transform duration-300 group-hover:scale-110" style={{ color: c }} />
 
+              <span aria-hidden="true" className="pointer-events-none absolute -left-8 -top-10 h-32 w-32 rounded-full opacity-25 blur-3xl transition-opacity duration-300 group-hover:opacity-40" style={{ background: c }} />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/50 to-transparent" />
               <div className="relative flex items-center gap-3.5">
                 <LogoDepartement visuel={v} taille={60} />
                 <div className="min-w-0 flex-1">
                   <h3 className="truncate text-lg font-black leading-tight tracking-tight text-gray-900 dark:text-gray-100">{d.nom}</h3>
                   <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs font-semibold text-gray-600">
-                    <UserRound size={12} className="shrink-0" aria-hidden="true" /> {d.responsable || 'Aucun responsable'}
+                    <UserRound size={12} className="shrink-0" aria-hidden="true" /> {d.responsable || <span className="font-medium text-gray-400">Aucun responsable</span>}
                   </p>
-                  <p className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full border border-white/80 bg-white/70 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide" style={{ color: c }}>
+                  <p className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-gray-600 border border-white/70 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md">
                     <v.categorie.icone size={11} className="shrink-0" aria-hidden="true" /><span className="truncate">{v.categorie.label}</span>
                   </p>
                 </div>
@@ -157,15 +159,15 @@ export default function Departements() {
 
               {d.description && <p className="relative mt-3 line-clamp-2 text-sm text-gray-600">{d.description}</p>}
 
-              <div className="relative mt-4 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/75 px-3 py-1 text-xs font-extrabold tabular-nums shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md" style={{ color: c }}>
-                  <Users size={13} aria-hidden="true" /> {nb} employé{nb > 1 ? 's' : ''}
+              <div className="relative mt-4 flex items-center justify-between gap-2 border-t border-gray-200/60 pt-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold tabular-nums text-gray-700 border border-white/70 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md">
+                  <Users size={13} aria-hidden="true" /> {nb === 0 ? 'Aucun employé' : `${nb} employé${nb > 1 ? 's' : ''}`}
                 </span>
                 <span className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                   <button type="button" onClick={() => ouvrir({ ...vide(), ...d })} aria-label={`Modifier ${d.nom}`} title="Modifier"
-                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/80 bg-white/70 text-gray-500 shadow-sm backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-white hover:text-sky-700 active:scale-90"><Pencil size={14} /></button>
+                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/70 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md text-gray-500 transition-all hover:-translate-y-0.5 hover:bg-white/90 hover:text-sky-700 active:scale-90"><Pencil size={14} /></button>
                   {peutSupprimer && <button type="button" onClick={() => supprimer(d)} aria-label={`Supprimer ${d.nom}`} title="Supprimer"
-                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-red-200 bg-white/70 text-red-500 shadow-sm backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-red-50 hover:text-red-700 active:scale-90"><Trash2 size={14} /></button>}
+                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/70 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md text-red-400 transition-all hover:-translate-y-0.5 hover:bg-red-50/90 hover:text-red-700 active:scale-90"><Trash2 size={14} /></button>}
                   <span className="ml-0.5 inline-flex items-center text-xs font-semibold text-gray-500 transition-transform group-hover:translate-x-0.5">Détails <ChevronRight size={14} aria-hidden="true" /></span>
                 </span>
               </div>
@@ -173,6 +175,10 @@ export default function Departements() {
           )
         })}
       </div>
+
+      {liste.length > 0 && affiches.length === 0 && (
+        <p className="rounded-2xl border border-white/70 bg-white/60 px-4 py-6 text-center text-sm font-semibold text-gray-500 backdrop-blur-md">Aucun département ne correspond à ces filtres.</p>
+      )}
 
       {liste.length === 0 && (
         <div className="ed-entree flex flex-col items-center gap-3 rounded-3xl border border-white/80 bg-white/60 px-6 py-12 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-xl">

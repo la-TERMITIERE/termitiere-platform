@@ -1,7 +1,7 @@
 // RH : Postes de travail. Grille « bento » de cartes en verre (le poste, son département, sa classification, son salaire, son effectif) ;
 // un clic ouvre la fiche détaillée. Les postes ajoutés depuis la fiche d'un employé arrivent ici tout seuls.
 import { useMemo, useState } from 'react'
-import { ClipboardList, Plus, Pencil, Trash2, Briefcase, Building2, Layers, Banknote, AlignLeft, Users, ChevronRight } from 'lucide-react'
+import { ClipboardList, Plus, Pencil, Trash2, Briefcase, Building2, Layers, Banknote, AlignLeft, Users, UserX, ChevronRight } from 'lucide-react'
 import Button from '../../shared/ui/Button'
 import ChampAutocomplete from '../../shared/forms/ChampAutocomplete'
 import { useCollection } from '../../hooks/useFirestore'
@@ -17,6 +17,7 @@ import { BoutonBande } from '../../shared/ui/BandeauVolet'
 import DetailKpiModal from './DetailKpiModal'
 import { visuelDepartement, LogoDepartement } from './departementsVisuel'
 import { postesProposes } from './postesSuggeres'
+import { TuileResume, RangeeResume, BarreFiltres, FiltreMenu } from './TuilesResume'
 
 const CLASSIFICATIONS = ['Ouvrier', 'Employé', 'Agent de maîtrise', 'Cadre', 'Direction']
 const vide = () => ({ intitule: '', departement: '', classification: '', salaireBase: 0, missions: '' })
@@ -34,6 +35,8 @@ export default function Postes() {
   const [modal, setModal] = useState(null)
   const [detail, setDetail] = useState(null)
   const [filtreDep, setFiltreDep] = useState('')
+  const [filtreClasse, setFiltreClasse] = useState('')
+  const [filtreStatut, setFiltreStatut] = useState('') // '' | 'pourvus' | 'vacants'
 
   const effectif = (intitule) => employes.filter((e) => norme(e.poste) === norme(intitule)).length
   // Visuel (logo, couleur) du département d'un poste ; bleu du module quand le département est inconnu.
@@ -44,7 +47,11 @@ export default function Postes() {
 
   const liste = useMemo(() => [...postes].sort((a, b) => (a.intitule || '').localeCompare(b.intitule || '', 'fr')), [postes])
   const departementsPresents = useMemo(() => [...new Set(liste.map((p) => p.departement).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')), [liste])
-  const affiches = filtreDep ? liste.filter((p) => norme(p.departement) === norme(filtreDep)) : liste
+  const classificationsPresentes = useMemo(() => [...new Set(liste.map((p) => p.classification).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')), [liste])
+  const affiches = liste.filter((p) => (!filtreDep || norme(p.departement) === norme(filtreDep))
+    && (!filtreClasse || norme(p.classification) === norme(filtreClasse))
+    && (!filtreStatut || (filtreStatut === 'pourvus') === (effectif(p.intitule) > 0)))
+  const nbPourvus = liste.filter((p) => effectif(p.intitule) > 0).length
 
   // Suggestions du formulaire : le catalogue, puis des postes types selon la catégorie du département choisi.
   const categorieModal = useMemo(() => {
@@ -78,14 +85,20 @@ export default function Postes() {
       <PageHeader icon={ClipboardList} sousModule="Équipe" titre="Postes de travail" sousTitre="Les emplois de l'entreprise : département, classification, salaire de base et effectif."
         action={<BoutonBande anime icone={Plus} onClick={() => setModal(vide())}>Nouveau poste</BoutonBande>} />
 
-      {departementsPresents.length > 1 && (
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer par département">
-          <button type="button" onClick={() => setFiltreDep('')} data-actif={!filtreDep} aria-pressed={!filtreDep} className="puce-verre rounded-full px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide" style={{ '--puce': '#0284c7' }}>Tous ({liste.length})</button>
-          {departementsPresents.map((d) => (
-            <button key={d} type="button" onClick={() => setFiltreDep(filtreDep === d ? '' : d)} data-actif={norme(filtreDep) === norme(d)} aria-pressed={norme(filtreDep) === norme(d)}
-              className="puce-verre rounded-full px-3.5 py-1.5 text-xs font-bold" style={{ '--puce': visuelDe({ departement: d }).couleur }}>{d}</button>
-          ))}
-        </div>
+      {liste.length > 0 && (
+        <RangeeResume>
+          <TuileResume icone={ClipboardList} couleur="#0284c7" valeur={liste.length} libelle="Postes" />
+          <TuileResume icone={Users} couleur="#16a34a" valeur={nbPourvus} libelle="Pourvus" />
+          <TuileResume icone={UserX} couleur="#d97706" valeur={liste.length - nbPourvus} libelle="Vacants" />
+        </RangeeResume>
+      )}
+
+      {liste.length > 1 && (
+        <BarreFiltres actif={!!(filtreDep || filtreClasse || filtreStatut)} onReset={() => { setFiltreDep(''); setFiltreClasse(''); setFiltreStatut('') }}>
+          {departementsPresents.length > 1 && <FiltreMenu icone={Building2} label="Département" value={filtreDep} onChange={setFiltreDep} toutes="Tous" options={departementsPresents.map((d) => ({ value: d, label: d }))} />}
+          {classificationsPresentes.length > 1 && <FiltreMenu icone={Layers} label="Classification" value={filtreClasse} onChange={setFiltreClasse} toutes="Toutes" options={classificationsPresentes.map((c) => ({ value: c, label: c }))} />}
+          <FiltreMenu icone={Users} label="Statut du poste" value={filtreStatut} onChange={setFiltreStatut} toutes="Tous" options={[{ value: 'pourvus', label: 'Pourvus' }, { value: 'vacants', label: 'Vacants' }]} />
+        </BarreFiltres>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
@@ -97,17 +110,14 @@ export default function Postes() {
           return (
             <div key={p.id} role="button" tabIndex={0} aria-label={`Voir le poste ${p.intitule}`}
               onClick={() => setDetail(p)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(p) } }}
-              className={`ed-entree group relative cursor-pointer overflow-hidden rounded-[1.75rem] p-4 outline-none backdrop-blur-2xl backdrop-saturate-150 transition-all duration-200 hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-sky-400 sm:p-5 ${RYTHME[i % RYTHME.length]} ${large ? 'sm:col-span-2' : ''}`}
+              className={`ed-entree group relative cursor-pointer overflow-hidden rounded-[1.75rem] p-4 outline-none backdrop-blur-2xl backdrop-saturate-150 border border-white/70 shadow-[0_18px_36px_-24px_rgba(26,26,26,0.5),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-1px_0_rgba(255,255,255,0.35)] transition-all duration-200 hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-sky-400 sm:p-5 ${RYTHME[i % RYTHME.length]} ${large ? 'sm:col-span-2' : ''}`}
               style={{
-                background: `linear-gradient(150deg, ${c}34 0%, rgba(255,255,255,0.64) 58%, ${c}12 100%)`,
-                border: `1px solid ${c}50`,
-                boxShadow: `0 22px 40px -26px ${c}, 0 2px 0 rgba(255,255,255,0.9) inset, 0 -14px 24px -22px ${c}66 inset`,
+                background: `linear-gradient(155deg, ${c}22 0%, rgba(255,255,255,0.5) 50%, rgba(255,255,255,0.68) 100%)`,
                 animationDelay: `${Math.min(i, 9) * 55}ms`
               }}>
-              <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full opacity-30 blur-3xl transition-opacity group-hover:opacity-50" style={{ background: c }} />
-              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/45 to-transparent" />
-              <Briefcase aria-hidden="true" size={110} strokeWidth={1.2} className="pointer-events-none absolute -bottom-6 -right-3 rotate-[-10deg] opacity-[0.07] transition-transform duration-300 group-hover:scale-110" style={{ color: c }} />
 
+              <span aria-hidden="true" className="pointer-events-none absolute -left-8 -top-10 h-32 w-32 rounded-full opacity-25 blur-3xl transition-opacity duration-300 group-hover:opacity-40" style={{ background: c }} />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/50 to-transparent" />
               <div className="relative flex items-start gap-3">
                 <LogoDepartement visuel={v} taille={large ? 52 : 44} />
                 <div className="min-w-0 flex-1">
@@ -117,7 +127,7 @@ export default function Postes() {
                   </p>
                 </div>
                 {p.classification && (
-                  <span className="shrink-0 rounded-full border border-white/80 bg-white/75 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shadow-[inset_0_1px_0_rgba(255,255,255,0.95)]" style={{ color: c }}>{p.classification}</span>
+                  <span className="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-gray-600 border border-white/70 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md">{p.classification}</span>
                 )}
               </div>
 
@@ -126,26 +136,32 @@ export default function Postes() {
               <div className="relative mt-4 flex items-end justify-between gap-2">
                 <div>
                   <p className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">Salaire de base</p>
-                  <p className="text-lg font-black tabular-nums leading-tight" style={{ color: p.salaireBase ? c : '#9ca3af' }}>{p.salaireBase ? formatMoney(p.salaireBase) : 'Non défini'}</p>
+                  <p className={`text-lg font-black tabular-nums leading-tight ${p.salaireBase ? 'text-gray-900' : 'text-gray-400'}`}>{p.salaireBase ? formatMoney(p.salaireBase) : 'Non défini'}</p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/75 px-3 py-1 text-xs font-extrabold tabular-nums shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md" style={{ color: c }}>
-                  <Users size={13} aria-hidden="true" /> {nb}
-                </span>
+                {nb === 0
+                  ? <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-100 bg-amber-50/70 px-3 py-1 text-xs font-extrabold text-amber-700 backdrop-blur-md"><UserX size={13} aria-hidden="true" /> Vacant</span>
+                  : <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold tabular-nums text-gray-700 border border-white/70 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md">
+                    <Users size={13} aria-hidden="true" /> {nb} employé{nb > 1 ? 's' : ''}
+                  </span>}
               </div>
 
-              <div className="relative mt-3 flex items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
+              <div className="relative mt-3 flex items-center justify-between gap-2 border-t border-gray-200/60 pt-3" onClick={(e) => e.stopPropagation()}>
                 <span className="inline-flex items-center text-xs font-semibold text-gray-500 transition-transform group-hover:translate-x-0.5">Détails <ChevronRight size={14} aria-hidden="true" /></span>
                 <span className="flex items-center gap-1.5">
                   <button type="button" onClick={() => setModal({ ...vide(), ...p })} aria-label={`Modifier ${p.intitule}`} title="Modifier"
-                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/80 bg-white/70 text-gray-500 shadow-sm backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-white hover:text-sky-700 active:scale-90"><Pencil size={14} /></button>
+                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/70 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md text-gray-500 transition-all hover:-translate-y-0.5 hover:bg-white/90 hover:text-sky-700 active:scale-90"><Pencil size={14} /></button>
                   {peutSupprimer && <button type="button" onClick={() => supprimer(p)} aria-label={`Supprimer ${p.intitule}`} title="Supprimer"
-                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-red-200 bg-white/70 text-red-500 shadow-sm backdrop-blur-md transition-all hover:-translate-y-0.5 hover:bg-red-50 hover:text-red-700 active:scale-90"><Trash2 size={14} /></button>}
+                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/70 bg-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md text-red-400 transition-all hover:-translate-y-0.5 hover:bg-red-50/90 hover:text-red-700 active:scale-90"><Trash2 size={14} /></button>}
                 </span>
               </div>
             </div>
           )
         })}
       </div>
+
+      {liste.length > 0 && affiches.length === 0 && (
+        <p className="rounded-2xl border border-white/70 bg-white/60 px-4 py-6 text-center text-sm font-semibold text-gray-500 backdrop-blur-md">Aucun poste ne correspond à ces filtres.</p>
+      )}
 
       {liste.length === 0 && (
         <div className="ed-entree flex flex-col items-center gap-3 rounded-3xl border border-white/80 bg-white/60 px-6 py-12 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-xl">

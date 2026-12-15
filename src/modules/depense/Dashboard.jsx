@@ -181,11 +181,12 @@ export default function Dashboard() {
         secteurId: s.id
       })
     })
-    if (enAttenteCount > 0) {
+    // Il n'y a plus de validation : seules d'anciennes dépenses peuvent rester en attente, et Info les valide d'un coup dans « Sommes reçues ».
+    if (enAttenteCount > 0 && roleReel === 'info') {
       out.push({
         id: 'demandes_decaissement',
         type: 'demande',
-        message: `${enAttenteCount} demande${enAttenteCount > 1 ? 's' : ''} en attente d'autorisation`
+        message: `${enAttenteCount} dépense${enAttenteCount > 1 ? 's' : ''} en attente : à valider d'un coup dans Sommes reçues`
       })
     }
     if (voitAlerteJustificatif) {
@@ -200,7 +201,7 @@ export default function Dashboard() {
       })
     }
     return out
-  }, [alertes, enAttenteCount, periodeKey, voitAlerteJustificatif, justificatifsManquants])
+  }, [alertes, enAttenteCount, roleReel, periodeKey, voitAlerteJustificatif, justificatifsManquants])
 
   const alertesVisibles = useMemo(
     () => alertesCard.filter((a) => visibiliteAlerte(a.id, fermeesDashboard)),
@@ -293,7 +294,7 @@ export default function Dashboard() {
                 const cfg = TYPE_ALERTE[a.type]
                 const Icone = cfg.icon
                 const onClickAlerte = () => {
-                  if (a.type === 'demande') navigate('/depense/demandes')
+                  if (a.type === 'demande') navigate('/depense/sommes-recues')
                   else if (a.type === 'justificatif_manquant') navigate('/depense/liste', { state: { openDepenseId: a.depenseId } })
                   else navigate('/depense/recettes-depenses', { state: { openSecteurId: a.secteurId, annee: periodeRef.annee, mois: periodeRef.mois } })
                 }

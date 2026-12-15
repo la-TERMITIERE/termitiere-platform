@@ -40,6 +40,11 @@ const CATEGORIES = {
 const categorieDe = (it) => (it.categorie && CATEGORIES[it.categorie] ? it.categorie : (CATEGORIES[String(it.id).split('_')[0]] ? String(it.id).split('_')[0] : 'autre'))
 const libelleCategorie = (cat, n) => `${n} ${CATEGORIES[cat][n > 1 ? 1 : 0]}`
 
+// Validations d'E-DÉPENSES (décaissements, paiements à confirmer) : couleur du module, à plat, sans relief.
+const COULEUR_DEPENSE = '#B45309'
+const estPlate = (cat) => cat === 'decaisse' || cat === 'paiement'
+const styleIcone = (couleur, cat) => (estPlate(cat) ? { background: COULEUR_DEPENSE, color: '#fff' } : icone3D(couleur))
+
 const cle = (uid, titre) => `bandeau_ferme:${uid || 'anonyme'}:${titre}`
 const lire = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch { return null } }
 const ecrire = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* stockage indisponible : le masquage ne survit pas au rechargement */ } }
@@ -58,7 +63,7 @@ export default function AlertesAccueil({ items, titre = 'À traiter', liens = {}
     const map = new Map()
     items.forEach((it) => {
       const c = categorieDe(it)
-      if (!map.has(c)) map.set(c, { cat: c, icone: it.icone, couleur: it.couleur, items: [] })
+      if (!map.has(c)) map.set(c, { cat: c, icone: it.icone, couleur: estPlate(c) ? COULEUR_DEPENSE : it.couleur, items: [] })
       map.get(c).items.push(it)
     })
     return [...map.values()]
@@ -67,6 +72,7 @@ export default function AlertesAccueil({ items, titre = 'À traiter', liens = {}
   if (!items.length) return null
   // Couleur du bandeau : celle de la catégorie quand il n'y en a qu'une (ex. vert « rémunération » pour les salaires), sinon le bleu commun.
   const accent = groupes.length === 1 && groupes[0].couleur ? groupes[0].couleur : '#0284c7'
+  const toutPlat = groupes.every((g) => estPlate(g.cat)) // bandeau fait uniquement de validations d'E-DÉPENSES
   // Masqué pour ce créneau, sauf si une demande nouvelle est apparue depuis.
   const dejaVues = new Set(ferme?.ids || [])
   const masque = ferme && ferme.ts >= debutCreneau(maintenant) && items.every((it) => dejaVues.has(it.id))
@@ -89,8 +95,11 @@ export default function AlertesAccueil({ items, titre = 'À traiter', liens = {}
             style={{ background: `linear-gradient(110deg, color-mix(in srgb, ${accent} 16%, transparent) 0%, rgba(255,255,255,0.66) 42%, rgba(255,255,255,0.5) 100%)` }}>
             <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/55 to-transparent dark:from-white/10" />
             <span aria-hidden="true" className="pointer-events-none absolute -left-12 top-0 h-full w-10 -skew-x-12 bg-white/50 opacity-0 blur-sm transition-all duration-700 group-hover:left-[105%] group-hover:opacity-100" />
-            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={icone3D(accent)}>
-              <BellRing size={20} aria-hidden="true" />
+            <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={{ color: accent }}>
+              {/* Signal lumineux autour de la cloche : lueur douce fixe + onde qui pulse (coupée si l'on réduit les animations). */}
+              <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full opacity-[0.14] blur-md" style={{ background: accent }} />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-2 animate-ping rounded-full opacity-[0.10] motion-reduce:hidden" style={{ background: accent }} />
+              <BellRing size={20} aria-hidden="true" className="relative" />
               <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full border-2 border-white px-1 text-[10px] font-black tabular-nums text-white" style={{ background: accent }}>{items.length}</span>
             </span>
             <div className="relative min-w-0 flex-1 basis-56">
@@ -101,14 +110,14 @@ export default function AlertesAccueil({ items, titre = 'À traiter', liens = {}
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {groupes.map((g) => (
                   <span key={g.cat} className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/75 py-0.5 pl-1 pr-2.5 text-[12px] font-extrabold text-gray-700 shadow-[0_4px_10px_-6px_rgba(0,0,0,0.35)]">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full" style={icone3D(g.couleur)}>{g.icone ? <g.icone size={11} aria-hidden="true" /> : null}</span>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full" style={styleIcone(g.couleur, g.cat)}>{g.icone ? <g.icone size={11} aria-hidden="true" /> : null}</span>
                     {libelleCategorie(g.cat, g.items.length)}
                   </span>
                 ))}
               </div>
             </div>
-            <span className="relative inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-2 text-xs font-extrabold text-white shadow-[0_8px_16px_-8px_rgba(2,132,199,0.8),inset_0_1px_0_rgba(255,255,255,0.45)]"
-              style={{ background: `linear-gradient(145deg, color-mix(in srgb, ${accent} 75%, white), ${accent})` }}>
+            <span className={`relative inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-2 text-xs font-extrabold text-white ${toutPlat ? '' : 'shadow-[0_8px_16px_-8px_rgba(2,132,199,0.8),inset_0_1px_0_rgba(255,255,255,0.45)]'}`}
+              style={{ background: toutPlat ? accent : `linear-gradient(145deg, color-mix(in srgb, ${accent} 75%, white), ${accent})` }}>
               <Search size={13} aria-hidden="true" />Voir les demandes<ChevronRight size={13} aria-hidden="true" />
             </span>
             {groupes.filter((g) => liens[g.cat]).map((g) => (
@@ -131,7 +140,7 @@ export default function AlertesAccueil({ items, titre = 'À traiter', liens = {}
           {groupes.map((g, gi) => (
             <section key={g.cat} className="ed-entree overflow-hidden rounded-3xl border border-white/80 bg-white/55 shadow-[0_12px_26px_-18px_rgba(26,26,26,0.45),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-xl" style={{ animationDelay: `${gi * 60}ms` }}>
               <h3 className="flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-extrabold text-gray-800" style={{ background: `linear-gradient(110deg, ${g.couleur}24, transparent 70%)` }}>
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={icone3D(g.couleur)}>{g.icone ? <g.icone size={15} aria-hidden="true" /> : null}</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={styleIcone(g.couleur, g.cat)}>{g.icone ? <g.icone size={15} aria-hidden="true" /> : null}</span>
                 <span className="min-w-0 flex-1 first-letter:uppercase">{libelleCategorie(g.cat, g.items.length)}</span>
                 {liens[g.cat] && (
                   <button type="button" onClick={() => agir(liens[g.cat].onClick)} title={liens[g.cat].title || liens[g.cat].label}
@@ -160,8 +169,8 @@ export default function AlertesAccueil({ items, titre = 'À traiter', liens = {}
                       </button>
                     )}
                     <button type="button" disabled={it.action.loading} onClick={() => agir(it.action.onClick, !!it.action.garderOuvert)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-white shadow-[0_6px_12px_-6px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.45)] transition-all hover:-translate-y-0.5 active:scale-95 disabled:opacity-70"
-                      style={{ background: `linear-gradient(145deg, color-mix(in srgb, ${it.couleur} 78%, white), ${it.couleur})` }}>
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-white transition-all active:scale-95 disabled:opacity-70 ${estPlate(g.cat) ? 'hover:opacity-90' : 'shadow-[0_6px_12px_-6px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.45)] hover:-translate-y-0.5'}`}
+                      style={{ background: estPlate(g.cat) ? COULEUR_DEPENSE : `linear-gradient(145deg, color-mix(in srgb, ${it.couleur} 78%, white), ${it.couleur})` }}>
                       {it.action.loading ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : (it.action.icone ? <it.action.icone size={13} aria-hidden="true" /> : <Search size={13} aria-hidden="true" />)}{it.action.label}
                     </button>
                   </li>

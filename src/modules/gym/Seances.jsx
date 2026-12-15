@@ -33,6 +33,8 @@ import { dossierClient, dossierTermine } from './purgeClient'
 import QrCarnetModal from './QrCarnetModal'
 import { useSite, matchSite } from './site/useSite'
 import { SexeBoutons, SexeFiltre, SexeBadge } from './SexeUI'
+import { usePromotions, PrixPromo } from '../../shared/promotions/PromotionsUI'
+import { appliquerPromo, cleCategorie, traceDePromo } from '../../shared/promotions/promotions'
 
 const COULEUR = '#E8850F'
 const COULEUR2 = '#A6342A'
@@ -83,6 +85,9 @@ export default function Seances() {
   const peutPurger = peutPurgerClientGym(role)
   const params = useGymParams(site)
   const tarifs = { simple: params.tarifSeanceSimple, vip: params.tarifSeanceVip }
+  // Promotion en cours sur une catégorie de séance : { prixNormal, prix, reduction, promo } (sans promotion, prix = tarif normal).
+  const { enCours: promos } = usePromotions('gym')
+  const prixSeance = (cat) => appliquerPromo(promos, { cles: [cleCategorie(cat)], prix: tarifs[cat] })
 
   const [modal, setModal] = useState(null)
   const [filtreSexe, setFiltreSexe] = useState('')
@@ -121,7 +126,7 @@ export default function Seances() {
   const [filtreDebut, setFiltreDebut] = useState('')
   const [filtreFin, setFiltreFin] = useState('')
 
-  const vide = () => ({ id: null, date: todayStr(), clientNom: '', telephone: '', sexe: '', categorie: CATEGORIES_SEANCE[0].id, montant: String(tarifs[CATEGORIES_SEANCE[0].id] || ''), notes: '', imprimer: true, partenaire: false, partenaireStructure: '', modePaiement: 'especes', categorieNom: '', motifPrix: '' })
+  const vide = () => ({ id: null, date: todayStr(), clientNom: '', telephone: '', sexe: '', categorie: CATEGORIES_SEANCE[0].id, montant: String(prixSeance(CATEGORIES_SEANCE[0].id).prix || ''), notes: '', imprimer: true, partenaire: false, partenaireStructure: '', modePaiement: 'especes', categorieNom: '', motifPrix: '' })
   const remplir = (s) => ({ id: s.id, date: s.date, clientNom: s.clientNom, sexe: sexeDe(s, idxSexe), telephone: '', categorie: estCategoriePerso(s.categorie) ? 'perso' : s.categorie, categorieNom: nomCategoriePerso(s.categorie), motifPrix: s.motifPrix || '', modePaiement: s.modePaiement || 'especes', montant: String(s.montant), notes: s.notes || '', partenaire: !!s.partenaire, partenaireStructure: s.partenaireStructure || '' })
 
   const toutes = useMemo(() => [...seances].sort((a, b) => (a.date < b.date ? 1 : -1)), [seances])
@@ -193,7 +198,9 @@ export default function Seances() {
     // « Personnalisé » : la catégorie enregistrée est `perso:<nom>` (cf. data.js), avec un motif obligatoire.
     const personnalise = modal.categorie === 'perso'
     if (personnalise && !(modal.categorieNom || '').trim()) return toast.error('Indiquez le nom et le motif du montant (étudiant, négocié, offre…)')
-    const d = personnalise ? { ...modal, categorie: `${PERSO_PREFIXE}${modal.categorieNom.trim()}`, motifPrix: modal.categorieNom.trim() } : modal
+    const d0 = personnalise ? { ...modal, categorie: `${PERSO_PREFIXE}${modal.categorieNom.trim()}`, motifPrix: modal.categorieNom.trim() } : modal
+    const rpSeance = !modal.id && !personnalise ? prixSeance(modal.categorie) : null
+    const d = rpSeance?.promo ? { ...d0, montant: String(rpSeance.prix) } : d0
     const modePaiement = d.modePaiement || 'especes'
     if (!d.clientNom.trim()) return toast.error('Nom du client requis')
     if (!d.id && !d.sexe) return toast.error('Précisez le sexe du client (Femme ou Homme)')
@@ -266,6 +273,7 @@ export default function Seances() {
       const { coachId, coachNom } = coachDuJour(d.date)
       const id = await addItem('gym_seances', {
         date: d.date, clientNom, ...(client?.id ? { clientId: client.id } : {}), sexe: d.sexe, categorie: d.categorie, montant: Number(d.montant), modePaiement, notes: d.notes.trim(), site, coachId, coachNom,
+        ...traceDePromo(rpSeance),
         ...(personnalise ? { motifPrix: d.motifPrix.trim() } : {}),
         partenaire: estPartenaire, partenaireStructure, regleParPartenaire: false,
         enregistrePar: user?.nom || user?.login || '—', enregistreParUid: user?.uid || null, createdAt: Date.now()
@@ -291,7 +299,7 @@ export default function Seances() {
         try {
           const facture = await genererFactureGym({
             sourceType: 'seance', sourceId: id, clientNom, clientId: client?.id, clientTelephone: telephone,
-            categorie: d.categorie, description: `Séance ${categorieLabel(d.categorie)}`, montant: d.montant,
+            categorie: d.categorie, description: `Séance ${categorieLabel(d.categorie)}`, montant: d.montant, promo: traceDePromo(rpSeance),
             user, site, date: d.date, sexe: d.sexe, imprime: d.imprimer, modePaiement
           })
           // Montant libre : la direction est prévenue, avec le motif donné par l'agent.
@@ -554,7 +562,7 @@ Sa facture (${liees.map((f) => f.numero).join(', ')}) sera supprimée aussi : le
                       const tarif = tarifs[c.id]
                       return (
                         <button key={c.id} type="button" aria-pressed={actif} onClick={() => {
-                          setModal((f) => ({ ...f, categorie: c.id, montant: c.id === 'perso' ? '' : (tarif != null ? String(tarif) : f.montant) }))
+                          setModal((f) => ({ ...f, categorie: c.id, montant: c.id === 'perso' ? '' : (tarif != null ? String(prixSeance(c.id).prix) : f.montant) }))
                         }}
                           className={`group relative flex flex-col items-center gap-1 overflow-hidden rounded-2xl border px-2 py-2.5 text-xs font-extrabold backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 active:scale-95 ${actif ? 'border-white/60 text-white shadow-[0_12px_22px_-10px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.5)]' : 'border-white/70 bg-white/70 text-gray-600'}`}
                           style={actif ? { background: `linear-gradient(135deg, ${coul}, ${coul}cc)`, animation: 'se-pop 0.3s ease-out' } : undefined}>
@@ -564,7 +572,10 @@ Sa facture (${liees.map((f) => f.numero).join(', ')}) sera supprimée aussi : le
                             <Ic size={16} className="transition-transform duration-300 group-hover:scale-110" />
                           </span>
                           <span className="relative">{c.label}</span>
-                          {tarif != null && tarif > 0 && <span className={`relative text-[10px] font-semibold ${actif ? 'text-white/85' : 'text-gray-400'}`}>{formatMoney(tarif)}</span>}
+                          {tarif != null && tarif > 0 && (prixSeance(c.id).promo ? (<>
+                            <span className="relative text-[10px] font-semibold line-through opacity-70">{formatMoney(tarif)}</span>
+                            <span className={`relative text-[11px] font-black ${actif ? 'text-white' : 'text-emerald-700'}`}>{formatMoney(prixSeance(c.id).prix)}</span>
+                          </>) : <span className={`relative text-[10px] font-semibold ${actif ? 'text-white/85' : 'text-gray-400'}`}>{formatMoney(tarif)}</span>)}
                           {c.id === 'perso' && <span className={`relative text-[10px] font-semibold ${actif ? 'text-white/85' : 'text-gray-400'}`}>Libre</span>}
                         </button>
                       )
@@ -607,6 +618,7 @@ Sa facture (${liees.map((f) => f.numero).join(', ')}) sera supprimée aussi : le
                     </div>
                   )}
                 </FormGroup>
+                {!modal.id && modal.categorie !== 'perso' && prixSeance(modal.categorie).promo && <div className="mt-1.5"><PrixPromo resultat={prixSeance(modal.categorie)} align="start" /></div>}
               </div>
 
               <div className="col-span-2" style={entree(6.5)}>

@@ -21,6 +21,7 @@ import { todayStr, formatMoney, formatDateShort, addDays } from '../../utils/for
 import { useQuotas, etatAvancement } from '../comptabilite/quotas'
 import { libelleObjectif } from '../comptabilite/ObjectifKpi'
 import FelicitationObjectif from '../comptabilite/FelicitationObjectif'
+import { PromoBanniere } from '../../shared/promotions/PromotionsUI'
 import { SEXES, indexSexeClients, sexeDe, statsSexe, CATEGORIES_GYM, CATEGORIES_STATS, dansCategorie, categorieLabel, categorieTone, abonnementActif, statutAbonnement, joursDepuis, SEUIL_RELANCE_JOURS, creneauCoach, niveauRestant, SEUIL_RENOUVELLEMENT_JOURS, minutesRetardCreneau, SEUIL_ALERTE_RETARD_MIN, FIN_ALERTE_RETARD_MIN } from './data'
 import ClientDetailModal from './ClientDetailModal'
 import { BoutonRenouveler } from './JoursRestants'
@@ -635,6 +636,8 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+
+      <PromoBanniere secteur="gym" couleur="#E8850F" />
 
       <FelicitationObjectif poleId={`gym_${site}`} secteur="de la salle" couleur="#E8850F" />
 

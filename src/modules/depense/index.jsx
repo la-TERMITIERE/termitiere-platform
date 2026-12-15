@@ -6,7 +6,7 @@ import Depenses from './Depenses'
 import RecettesDepenses from './RecettesDepenses'
 import SuiviJournalier from '../comptabilite/SuiviJournalier'
 import { COULEUR_MODULE } from '../../utils/color'
-import Demandes from './Demandes'
+import SommesRecues from './SommesRecues'
 import Analyses from './Analyses'
 import Flux from './Flux'
 import Journal from './Journal'
@@ -50,8 +50,10 @@ export default function DepenseModule() {
       <Route path="revenus" element={isFullAccessRole(role) || role === 'secretaire' ? <SuiviJournalier key="revenus" page="recettes" couleur={COULEUR_MODULE.depense} epure /> : <AccesRefuseAdmin />} />
       {/* Ancien écran « Budgets » fusionné dans « Bilan par secteur » — redirige les liens existants. */}
       <Route path="budgets" element={<Navigate to="/depense/recettes-depenses" replace />} />
-      <Route path="demandes" element={<Demandes />} />
-      <Route path="autorisations" element={<Navigate to="/depense/demandes" replace />} />
+      {/* Le circuit de validation (PAU, GE, Info, direction) n'existe plus : « Demandes » est remplacé par le suivi des sommes reçues. */}
+      <Route path="sommes-recues" element={<SommesRecues />} />
+      <Route path="demandes" element={<Navigate to="/depense/sommes-recues" replace />} />
+      <Route path="autorisations" element={<Navigate to="/depense/sommes-recues" replace />} />
       {/* Secrétaire explicitement exclue (contrairement à Flux de trésorerie ci-dessous) —
           décision explicite du 09/09/2026 : cf. ANALYSES_DEPENSE_ROLES. */}
       <Route path="analyses" element={canViewAnalysesDepense(role) ? <Analyses /> : <AccesRefuse />} />

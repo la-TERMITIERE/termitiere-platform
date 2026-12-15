@@ -18,6 +18,8 @@ import Select from '../../shared/forms/Select'
 import { useCollection } from '../../hooks/useFirestore'
 import { useAuth } from '../../hooks/useAuth'
 import { useLogistiqueStore } from './store/referentielStore'
+import { usePromotions, PrixPromo } from '../../shared/promotions/PromotionsUI'
+import { appliquerPromo, cleCategorie, cleArticle, traceDePromo } from '../../shared/promotions/promotions'
 import { addItem, updateItem, removeItem, getAll } from '../../core/db'
 import { demanderMotif } from '../../core/motifSuppression'
 import { audit } from '../../core/audit'
@@ -74,6 +76,9 @@ export default function Prestations() {
   }, [clients])
   const { data: allRetours } = useCollection('logistique_retours')
   const materiel = useLogistiqueStore((s) => s.materiel)
+  // Tarif par jour d'un matériel après la promotion en cours (sur sa catégorie, sur lui-même ou sur ce prix) : { prixNormal, prix, reduction, promo }.
+  const { enCours: promos } = usePromotions('logistique')
+  const prixLigne = (m) => appliquerPromo(promos, { cles: m ? [cleCategorie(m.cat), cleArticle(m.id)] : [], prix: m?.tarifLocation })
   const evenements = useLogistiqueStore((s) => s.evenements)
   const saveEvenements = useLogistiqueStore((s) => s.saveEvenements)
 
@@ -193,7 +198,7 @@ export default function Prestations() {
       dateDebut: todayStr(),
       dateFin: todayStr(),
       lieu: '',
-      lignes: [{ materielId: materiel[0]?.id || '', qte: 1, nbJours: 1, tarif: materiel[0]?.tarifLocation || 0 }],
+      lignes: [{ materielId: materiel[0]?.id || '', qte: 1, nbJours: 1, tarif: prixLigne(materiel[0]).prix }],
       frais: [], // frais supplémentaires FACTURÉS au client : { label, montant } (transport, lieu…)
       depenses: [], // dépenses INTERNES liées à la prestation (frais de mission…) — hors CA
       statut: 'brouillon'
@@ -242,7 +247,7 @@ export default function Prestations() {
 
   function addLigne() {
     const m = materiel[0]
-    setForm((f) => ({ ...f, lignes: [...f.lignes, { materielId: m?.id || '', qte: 1, nbJours: nbJoursInclus(f.dateDebut, f.dateFin), tarif: m?.tarifLocation || 0 }] }))
+    setForm((f) => ({ ...f, lignes: [...f.lignes, { materielId: m?.id || '', qte: 1, nbJours: nbJoursInclus(f.dateDebut, f.dateFin), tarif: prixLigne(m).prix }] }))
   }
 
   // Change une date de période et réaligne le nombre de jours des lignes encore
@@ -269,7 +274,7 @@ export default function Prestations() {
             if (next.nomAutre === undefined) next.nomAutre = ''
           } else {
             const mat = materiel.find((x) => x.id === patch.materielId)
-            next.tarif = mat?.tarifLocation || 0
+            next.tarif = prixLigne(mat).prix
             next.nomAutre = ''
           }
         }
@@ -362,7 +367,8 @@ export default function Prestations() {
         return { materielId: '', materielNom: (l.nomAutre || 'Autre').trim(), cat: 'AUTRES', unite: '', autre: true, qte, nbJours: jours, tarifUnitaire: tarif, montant: qte * jours * tarif }
       }
       const m = materiel.find((x) => x.id === l.materielId)
-      return { materielId: m?.id, materielNom: m?.nom, cat: m?.cat, unite: m?.unite, qte, nbJours: jours, tarifUnitaire: tarif, montant: qte * jours * tarif }
+      const rp = prixLigne(m)
+      return { materielId: m?.id, materielNom: m?.nom, cat: m?.cat, unite: m?.unite, qte, nbJours: jours, tarifUnitaire: tarif, montant: qte * jours * tarif, ...(rp.promo && tarif === rp.prix ? traceDePromo(rp) : {}) }
     })
     // Frais supplémentaires (transport, lieu…) : on garde ceux qui ont un montant.
     const frais = (form.frais || [])
@@ -696,6 +702,12 @@ export default function Prestations() {
                         {formatMoney(ligneMontant(l))}
                       </div>
                     </div>
+                    {(() => {
+                      const rp = prixLigne(materiel.find((x) => x.id === l.materielId))
+                      return rp.promo && Number(l.tarif) === rp.prix
+                        ? <div className="mt-1.5 flex items-end justify-end gap-2"><span className="pb-0.5 text-[11px] text-gray-500">Tarif par jour</span><PrixPromo resultat={rp} /></div>
+                        : null
+                    })()}
                     {l.materielId === '__autre__' && (
                       <Input className="mt-2" value={l.nomAutre || ''} onChange={(e) => setLigne(i, { nomAutre: e.target.value })}
                         placeholder="Précisez le matériel / la prestation (ex : groupe électrogène, podium…)" />
@@ -862,7 +874,7 @@ export default function Prestations() {
                 { label: 'Qté', align: 'center', render: (l) => l.qte ?? '—' },
                 { label: 'Jours', align: 'center', render: (l) => l.nbJours || (l.estFrais ? '—' : 1) },
                 ...(voitMontants ? [
-                  { label: 'Tarif / jour', align: 'right', render: (l) => l.tarifUnitaire !== undefined ? formatMoney(l.tarifUnitaire || 0) : '—' },
+                  { label: 'Tarif / jour', align: 'right', render: (l) => l.tarifUnitaire === undefined ? '—' : (l.prixNormal ? <PrixPromo resultat={{ prixNormal: l.prixNormal, prix: l.tarifUnitaire, promo: { nom: l.promoNom, type: 'montant', valeur: l.reduction } }} /> : formatMoney(l.tarifUnitaire || 0)) },
                   { label: 'Montant', align: 'right', render: (l) => formatMoney(l.montant || 0) }
                 ] : [])
               ]}

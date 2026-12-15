@@ -301,7 +301,7 @@ function FriseHistorique({ d, secteur }) {
         <>
           <Etape actif={d.statut !== undefined} tone={d.statut === 'en_attente' ? 'amber' : 'gray'}
             titre={d.demande ? '2. Demande envoyée' : '2. Envoyée pour autorisation'}
-            sousTitre={d.statut === 'en_attente' ? 'En attente du PAU, de la GE, de l\'Info ou de la direction' : 'Demande soumise'} />
+            sousTitre={d.statut === 'en_attente' ? 'En attente de validation' : 'Demande soumise'} />
           {(d.approuveePar || d.statut === 'refusee') && (
             d.approuveePar
               ? <Etape actif tone="green" titre="3. Approuvée (1er niveau)" sousTitre={`Par ${d.approuveePar} le ${formatDateTime(d.approuveeLe)}`} commentaire={d.approbationCommentaire} />

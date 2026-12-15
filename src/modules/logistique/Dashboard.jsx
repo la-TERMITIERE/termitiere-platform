@@ -7,6 +7,7 @@ import ObjectifKpi, { libelleObjectif } from '../comptabilite/ObjectifKpi'
 import ListeFacturesVerre from '../comptabilite/ListeFacturesVerre'
 import { useObjectifPole, texteEcart } from '../comptabilite/quotas'
 import FelicitationObjectif from '../comptabilite/FelicitationObjectif'
+import { PromoBanniere } from '../../shared/promotions/PromotionsUI'
 import Card from '../../shared/ui/Card'
 import Modal from '../../shared/ui/Modal'
 import Button from '../../shared/ui/Button'
@@ -224,6 +225,8 @@ export default function Dashboard() {
           <ScopeTab key={c} active={scope === c} color={catColor(c)} onClick={() => setScope(c)}>{c}</ScopeTab>
         ))}
       </div>
+
+      <PromoBanniere secteur="logistique" couleur="#BC3C31" />
 
       <FelicitationObjectif poleId={`log_${site}`} secteur="de MAXI LOGISTIQUE" couleur="#BC3C31" />
 

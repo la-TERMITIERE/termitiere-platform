@@ -359,9 +359,8 @@ export default function Besoins() {
   }
 
   // ── Validation / refus par l'administration — individuel ──
-  // Valider un besoin crée AUSSITÔT une demande de décaissement dans E-DÉPENSES (même
-  // circuit que toutes les autres dépenses : Autorisation de décaissement → secrétaire
-  // approuve/décaisse). Une fois décaissée, elle apparaît naturellement partout : dans
+  // Valider un besoin crée AUSSITÔT la dépense, décaissée, dans E-DÉPENSES (plus aucune autre
+  // validation). Elle apparaît naturellement partout : dans
   // E-DÉPENSES (source de vérité), dans le secteur concerné (Revenus & Budget, qui lit
   // directement depense_depenses par secteurId), et ici même dans E-G.Pro en lecture
   // seule (voir le volet Dépenses, qui reprend les dépenses `source: 'besoin'`).
@@ -379,16 +378,11 @@ export default function Besoins() {
       noteOrigine: b.note || '',
       natureFlux: natureFluxProjet(projet),
       sourceFinancement: 'entreprise',
-      // Valider le besoin EST la décision d'approbation (1er niveau) — la hiérarchie
-      // vient de trancher en cliquant « Valider ». Pas de circuit `en_attente` : la
-      // demande arrive directement en « À décaisser » dans E-DÉPENSES, il ne reste
-      // que la certification finale (2e niveau, un décideur différent) à faire pour
-      // que l'argent sorte réellement. Un besoin déjà payé par l'agent (achat urgent
-      // avant validation) saute même cette étape : décaissé immédiatement, l'argent
-      // étant déjà sorti (cf. case "J'ai déjà payé" du formulaire).
-      statut: b.dejaPaye ? 'decaissee' : 'approuvee',
+      // Valider le besoin EST la décision : la hiérarchie vient de trancher en cliquant « Valider ».
+      // Il n'y a plus de circuit de validation dans E-DÉPENSES, la dépense est décaissée aussitôt.
+      statut: 'decaissee',
       approuveePar: user?.nom || user?.login || '—', approuveeLe: Date.now(),
-      ...(b.dejaPaye ? { certifieePar: user?.nom || user?.login || '—', certifieeLe: Date.now() } : {}),
+      certifieePar: user?.nom || user?.login || '—', certifieeLe: Date.now(),
       source: 'besoin', besoinId: b.id,
       projetId: b.projetId, projetNom: projet?.nom || '',
       tacheId: b.tacheId || '', tacheTitre: tache?.titre || '',
@@ -422,19 +416,15 @@ export default function Besoins() {
     await updateItem('projet_besoins', b.id, {
       validation: 'valide', valideParText: user?.nom || user?.login || '—', valideLe: Date.now(), depenseId
     })
-    await audit('projet', 'besoin_valide', `${b.titre} : ${b.dejaPaye ? 'dépense déjà payée, décaissée directement' : 'approuvée, envoyée à décaisser'} (${Number(b.montant || 0).toLocaleString('fr-FR')} FCFA)`)
+    await audit('projet', 'besoin_valide', `${b.titre} : dépense décaissée directement (${Number(b.montant || 0).toLocaleString('fr-FR')} FCFA)`)
     const destinataires = destinatairesDecision(b)
     if (destinataires.length) {
-      await notify({ type: 'success', title: '✅ Besoin validé', body: `${b.titre} : ${b.dejaPaye ? 'dépense déjà payée, enregistrée dans E-DÉPENSES' : 'approuvée, en attente de décaissement'}`, module: 'projet', forUsers: destinataires, link: '/projet/besoins' }).catch(() => {})
+      await notify({ type: 'success', title: '✅ Besoin validé', body: `${b.titre} : dépense décaissée et enregistrée dans E-DÉPENSES`, module: 'projet', forUsers: destinataires, link: '/projet/besoins' }).catch(() => {})
     }
-    await notify(b.dejaPaye ? {
-      type: 'info', title: '💸 Dépense déjà réglée : enregistrée',
-      body: `${b.titre} : ${Number(b.montant || 0).toLocaleString('fr-FR')} FCFA déjà payés par ${b.demandePar || '—'}, décaissée directement (besoin validé par ${user?.nom || '—'})`,
+    await notify({
+      type: 'info', title: '💸 Dépense enregistrée',
+      body: `${b.titre} : ${Number(b.montant || 0).toLocaleString('fr-FR')} FCFA, décaissée directement (besoin validé par ${user?.nom || '—'})`,
       module: 'depense', forRoles: BESOINS_NOTIF_ROLES, excludeUid: user?.uid, link: '/depense/liste'
-    } : {
-      type: 'demande', title: '💰 Décaissement à certifier',
-      body: `${b.titre} : ${Number(b.montant || 0).toLocaleString('fr-FR')} FCFA, déjà approuvé (besoin validé par ${user?.nom || '—'}) : reste à certifier pour décaisser`,
-      module: 'depense', forRoles: BESOINS_NOTIF_ROLES, excludeUid: user?.uid, link: '/depense/demandes'
     }).catch(() => {})
   }
   async function refuserBesoin(b, motif = '') {

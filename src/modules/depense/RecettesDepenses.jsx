@@ -522,8 +522,8 @@ export default function RecettesDepenses({ secteurId = null, site = null, masque
     if (!nouvelleDepense.beneficiaireNom || !nouvelleDepense.beneficiaireNom.trim()) return toast.error('Bénéficiaire requis : identifiez qui reçoit la somme')
     setDepenseSaving(true)
     try {
-      const { statutInitial } = await soumettreNouvelleDepense({ ...nouvelleDepense, secteurId, site: (secteurId === 'logistique' || secteurId === 'gym') ? (site || 'lome') : undefined }, { user, budgets, depenses, seuils })
-      toast.success(statutInitial === 'en_attente' ? 'Demande de décaissement soumise : en attente d\'autorisation ✓' : 'Dépense enregistrée ✓')
+      await soumettreNouvelleDepense({ ...nouvelleDepense, secteurId, site: (secteurId === 'logistique' || secteurId === 'gym') ? (site || 'lome') : undefined }, { user, budgets, depenses, seuils })
+      toast.success('Dépense enregistrée ✓')
       setNouvelleDepense(null)
     } finally {
       setDepenseSaving(false)
@@ -1400,9 +1400,7 @@ export default function RecettesDepenses({ secteurId = null, site = null, masque
         })()}
       </Modal>
 
-      {/* Ajout d'une dépense depuis le volet Dépense d'un secteur métier — même circuit
-          d'autorisation qu'E-DÉPENSES (imprévue / budget restant → demande PAU, sinon
-          décaissée immédiatement), cf. confirmerNouvelleDepense. */}
+      {/* Ajout d'une dépense depuis le volet Dépense d'un secteur métier : décaissée immédiatement, cf. confirmerNouvelleDepense. */}
       <Modal open={!!nouvelleDepense} onClose={() => setNouvelleDepense(null)} size="sm"
         title="Ajouter une dépense"
         panelClassName={theme.gradient}>
@@ -1459,10 +1457,7 @@ export default function RecettesDepenses({ secteurId = null, site = null, masque
                   <span className="block text-[11px] text-gray-500">Tout passe par le Siège : la dépense est prélevée sur la Caisse courante et rattachée à ce secteur.</span>
                 </span>
               </div>
-              <p className="text-[11px] text-gray-400">
-                Devient une <strong>demande envoyée au PAU</strong> si elle dépasse le budget restant du
-                secteur ce mois-ci ; sinon elle est décaissée immédiatement.
-              </p>
+              <p className="text-[11px] text-gray-400">La dépense est décaissée immédiatement.</p>
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setNouvelleDepense(null)}>Annuler</Button>

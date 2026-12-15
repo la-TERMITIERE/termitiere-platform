@@ -8,7 +8,6 @@ export const COL = {
   departements: 'rh_departements',
   postes: 'rh_postes',
   contrats: 'rh_contrats',
-  presences: 'rh_presences',
   conges: 'rh_conges',
   bulletins: 'rh_bulletins',
   dotations: 'rh_dotations',
@@ -49,15 +48,6 @@ export const TYPES_CONTRAT = {
   stage:       { label: 'Stage', desc: 'Convention de stage' },
   prestation:  { label: 'Prestation', desc: 'Prestataire / consultant externe' },
   journalier:  { label: 'Journalier', desc: 'Travailleur payé à la journée' }
-}
-
-// ── Présences / pointages ─────────────────────────────────────────────────────
-export const TYPES_PRESENCE = {
-  present: { label: 'Présent', tone: 'success' },
-  retard:  { label: 'Retard', tone: 'warning' },
-  absent:  { label: 'Absent', tone: 'danger' },
-  conge:   { label: 'Congé', tone: 'info' },
-  mission: { label: 'Mission', tone: 'primary' }
 }
 
 // ── Types de congé / absence + droits annuels (jours ouvrés) ──────────────────
@@ -162,7 +152,7 @@ export const MOIS_LABELS = [
 
 // ── Calcul d'un bulletin de paie (à partir du salaire brut) ───────────────────
 // `retenues` : total des mensualités d'avances et de prêts retenues ce mois-ci sur le net (cf. avancesCircuit.js).
-// `retenuePresence` : retenue pour absences non justifiées et retards (cf. retenuesPresence.js). Ces jours ne sont pas payés : elle réduit le brut,
+// `retenuePresence` : retenue pour absences non justifiées et retards. Ces jours ne sont pas payés : elle réduit le brut,
 // donc aussi la CNSS, l'IRPP et les charges patronales.
 export function calculerBulletin(brut, primes = 0, config = PAIE_CONFIG_DEFAUT, retenues = 0, retenuePresence = 0) {
   const retenueAbsences = Math.max(0, Math.round(Number(retenuePresence) || 0))
