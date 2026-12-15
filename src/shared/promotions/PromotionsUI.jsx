@@ -66,3 +66,21 @@ export function CellulePrix({ ligne, prix, align = 'end' }) {
   const r = resultatDeTrace(ligne, prix)
   return r ? <PrixPromo resultat={r} align={align} /> : <span className="tabular-nums">{formatMoney(prix || 0)}</span>
 }
+
+// Choix « Appliquer la promotion » : la promotion disponible pour ce prix et cette date, que l'agent peut laisser de côté.
+// `resultat` = appliquerPromo(...) avec les promotions (non nul quand une promotion existe), `applique` = état actuel.
+export function ChoixPromo({ resultat, applique, onChange, couleur = '#16a34a' }) {
+  if (!resultat?.promo) return null
+  return (
+    <div className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-2 overflow-hidden rounded-2xl border border-white/80 px-3 py-2.5 shadow-[0_12px_24px_-18px_rgba(26,26,26,0.5),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-xl"
+      style={{ background: applique ? `linear-gradient(140deg, ${couleur}1f 0%, rgba(255,255,255,0.7) 60%)` : 'rgba(255,255,255,0.7)' }}>
+      <button type="button" role="switch" aria-checked={applique} onClick={onChange} className="flex min-w-0 items-center gap-2 text-left text-xs font-bold text-gray-700">
+        <span className="relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200" style={{ background: applique ? `linear-gradient(135deg, ${couleur}, color-mix(in srgb, ${couleur} 75%, #000))` : '#cbd5e1', boxShadow: applique ? `0 6px 12px -6px ${couleur}, inset 0 1px 2px rgba(0,0,0,0.15)` : 'inset 0 1px 2px rgba(0,0,0,0.15)' }}>
+          <span className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-all duration-200" style={{ left: applique ? 22 : 2 }} />
+        </span>
+        <span className="truncate">Appliquer la promotion {resultat.promo.nom} ({libelleReduction(resultat.promo)})</span>
+      </button>
+      {applique ? <PrixPromo resultat={resultat} /> : <span className="text-xs font-semibold text-gray-400">Prix normal {formatMoney(resultat.prixNormal)}</span>}
+    </div>
+  )
+}

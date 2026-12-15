@@ -37,7 +37,7 @@ import QrCarnetModal from './QrCarnetModal'
 import CalendrierPresences from './CalendrierPresences'
 import { useSite, matchSite } from './site/useSite'
 import { SexeBoutons, SexeFiltre, SexeBadge } from './SexeUI'
-import { usePromotions, PrixPromo } from '../../shared/promotions/PromotionsUI'
+import { usePromotions, ChoixPromo } from '../../shared/promotions/PromotionsUI'
 import { appliquerPromo, cleCategorie, traceDePromo } from '../../shared/promotions/promotions'
 
 const COULEUR = '#A6342A'
@@ -144,10 +144,12 @@ export default function Abonnements() {
   const classiqueFixe = params.tarifAbonnementClassique != null
   const tarifsNormaux = { simple: params.tarifAbonnementSimple, classique: params.tarifAbonnementClassique, vip: params.tarifAbonnementVip }
   // Promotion en cours sur une catégorie (ou sur ce prix) : { prixNormal, prix, reduction, promo }.
-  const { enCours: promos } = usePromotions('gym')
-  const prixAbo = (cat) => appliquerPromo(promos, { cles: [cleCategorie(cat)], prix: tarifsNormaux[cat] })
-  // Tarifs appliqués : ceux de Paramètres, réduits par la promotion en cours (un tarif absent reste absent).
-  const tarifs = Object.fromEntries(Object.entries(tarifsNormaux).map(([cat, base]) => [cat, base > 0 ? prixAbo(cat).prix : base]))
+  // `sans` = l'agent a décidé de ne pas appliquer la promotion; `date` = jour de la souscription (une promotion a ses dates).
+  const { toutes: promos } = usePromotions('gym')
+  const prixAbo = (cat, date, sans = false) => appliquerPromo(sans ? [] : promos, { cles: [cleCategorie(cat)], prix: tarifsNormaux[cat] }, date || todayStr())
+  // Tarif d'une catégorie après promotion (un tarif absent reste absent).
+  const tarifPour = (cat, date, sans = false) => (tarifsNormaux[cat] > 0 ? prixAbo(cat, date, sans).prix : tarifsNormaux[cat])
+  const tarifs = Object.fromEntries(Object.keys(tarifsNormaux).map((cat) => [cat, tarifPour(cat)]))
 
   const [modal, setModal] = useState(null)
   const [filtreSexe, setFiltreSexe] = useState('')
@@ -222,7 +224,7 @@ export default function Abonnements() {
       clientNom: a.clientNom, sexe: sexeDe(a, idxSexe), telephone: '', categorie: (estCategoriePerso(a.categorie) || a.categorie === 'classique') ? 'perso' : a.categorie, categorieNom: a.categorie === 'classique' ? NOM_CLASSIQUE : nomCategoriePerso(a.categorie), ...(lirePeriode(nomCategoriePerso(a.categorie)) || {}),
       dureeJours: a.dureeJours != null ? String(a.dureeJours) : String(Math.max(1, Math.round((new Date(a.dateFin) - new Date(dateDebut)) / 86400000))),
       dateFin: a.dateFin, dateFinManuelle: true,
-      montant: String(a.montant), notes: a.notes || '', modePaiement: a.modePaiement || 'especes', motifPrix: a.motifPrix || '', promoId: a.promoId || ''
+      montant: String(a.montant), notes: a.notes || '', modePaiement: a.modePaiement || 'especes', motifPrix: a.motifPrix || '', promoId: a.promoId || '', sansPromo: !a.prixNormal
     }
   }
 
@@ -341,8 +343,9 @@ export default function Abonnements() {
     // Le prix reste modifiable (ex. tarif négocié, majoration) mais ne peut pas descendre
     // sous le tarif de référence de Paramètres — plancher, pas prix imposé. Un Classique
     // à prix libre (Lomé) n'a pas de tarif de référence : aucun plancher ne s'applique.
-    const tarifPlancher = (personnalise || (d.categorie === 'classique' && !classiqueFixe) || (d.id && d.promoId)) ? null : tarifs[d.categorie]
-    const rpAbo = !d.id && tarifPlancher > 0 ? prixAbo(d.categorie) : null // promotion appliquée à cet abonnement, gardée sur sa fiche
+    const promoGardee = !!(d.id && d.promoId && !d.sansPromo) // abonnement déjà réduit : son prix n'est plus plancher
+    const tarifPlancher = (personnalise || (d.categorie === 'classique' && !classiqueFixe) || promoGardee) ? null : tarifPour(d.categorie, d.date, d.sansPromo)
+    const rpAbo = tarifPlancher > 0 ? prixAbo(d.categorie, d.date, d.sansPromo) : null // promotion appliquée, gardée sur sa fiche
     if (!d.id && tarifPlancher > 0 && Number(d.montant) !== tarifPlancher) {
       return toast.error(`Le montant de cette catégorie est fixé à ${formatMoney(tarifPlancher)} (tarif de Paramètres)`)
     }
@@ -351,6 +354,9 @@ export default function Abonnements() {
     }
     if (!personnalise && d.categorie === 'classique' && !classiqueFixe && (!d.dureeJours || Number(d.dureeJours) < dureeMin)) return toast.error(`Durée requise (minimum ${dureeMin} jours) pour un abonnement Classique`)
     const total = Number(d.montant)
+    const traceAbo = rpAbo?.promo && total === rpAbo.prix ? traceDePromo(rpAbo) : {}
+    // À la correction : mention remplacée, conservée (déjà réduit) ou retirée (promotion décochée ou prix changé).
+    const traceMajAbo = Object.keys(traceAbo).length ? traceAbo : (promoGardee ? {} : { promoId: null, promoNom: null, prixNormal: null, reduction: null })
     if (!d.dateFin) return toast.error('Date de fin requise')
     setSaving(true)
     try {
@@ -368,7 +374,7 @@ export default function Abonnements() {
           date: d.date, dateDebut, dateFin, clientNom, categorie: d.categorie,
           dureeJours: d.dureeJours ? Number(d.dureeJours) : null,
           montant: total, notes: d.notes.trim(), coachId, coachNom, modePaiement,
-          ...(d.motifPrix ? { motifPrix: d.motifPrix.trim() } : {}),
+          ...(d.motifPrix ? { motifPrix: d.motifPrix.trim() } : {}), ...traceMajAbo,
           ...(d.sexe ? { sexe: d.sexe } : {})
         })
         const ficheEdit = clients.find((c) => (c.nom || '').trim().toLowerCase() === clientNom.toLowerCase())
@@ -379,7 +385,7 @@ export default function Abonnements() {
         if (factureLiee) {
           await updateItem('gym_factures', factureLiee.id, {
             date: d.date, clientNom, categorie: d.categorie, modePaiement,
-            description: `Abonnement ${categorieLabel(d.categorie)} : jusqu'au ${dateFin}`, montant: total,
+            description: `Abonnement ${categorieLabel(d.categorie)} : jusqu'au ${dateFin}`, montant: total, ...traceMajAbo,
             ...(d.sexe ? { sexe: d.sexe } : {})
           })
         }
@@ -415,7 +421,7 @@ export default function Abonnements() {
         date: d.date, dateDebut, dateFin, clientNom, ...(clientId ? { clientId } : {}), sexe: d.sexe, categorie: d.categorie,
         dureeJours: (personnalise || (d.categorie === 'classique' && !classiqueFixe) || estCategoriePerso(d.categorie)) ? Number(d.dureeJours) : null,
         montant: total, modePaiement,
-        ...traceDePromo(rpAbo),
+        ...traceAbo,
         ...(personnalise ? { motifPrix: d.motifPrix.trim() } : {}),
         notes: d.notes.trim(), site, coachId, coachNom,
         ...(d.renouvelleDe ? { renouvelleDe: d.renouvelleDe } : {}),
@@ -430,7 +436,7 @@ export default function Abonnements() {
       try {
         await genererFactureGym({
           sourceType: 'abonnement', sourceId: id, clientNom, clientId, clientTelephone: telephone,
-          categorie: d.categorie, description: `Abonnement ${categorieLabel(d.categorie)} : jusqu'au ${dateFin}`, montant: total, promo: traceDePromo(rpAbo),
+          categorie: d.categorie, description: `Abonnement ${categorieLabel(d.categorie)} : jusqu'au ${dateFin}`, montant: total, promo: traceAbo,
           user, site, date: d.date, sexe: d.sexe, modePaiement
         })
       } catch (e) {
@@ -653,7 +659,7 @@ export default function Abonnements() {
         </>}>
         {modal && (() => {
           const libre = modal.categorie === 'classique' && !classiqueFixe
-          const tarifPlancher = (libre || (modal.id && modal.promoId)) ? null : tarifs[modal.categorie]
+          const tarifPlancher = (libre || (modal.id && modal.promoId && !modal.sansPromo)) ? null : tarifPour(modal.categorie, modal.date, modal.sansPromo)
           const prixFixe = modal.categorie !== 'perso' && tarifPlancher > 0 // seul « Personnalisé » a un montant libre
           const differe = (modal.dateDebut || modal.date) > todayStr()
           const entree = (i) => ({ animation: `ab-entree 0.4s ease-out ${i * 0.06}s both` })
@@ -749,7 +755,7 @@ export default function Abonnements() {
                           setModal((f) => {
                             const dureeJours = dureeJoursInitiale(c.id, f.dateDebut || f.date, classiqueFixe, dureeMin)
                             if (c.id === 'perso') return appliquerPeriode({ ...f, categorie: 'perso', montant: '' }, f.unite || 'mois', Number(f.quantite) || 1)
-                            return recalculerDateFin({ ...f, categorie: c.id, dureeJours, montant: tarif != null ? String(tarif) : f.montant })
+                            return recalculerDateFin({ ...f, categorie: c.id, dureeJours, montant: tarif != null ? String(tarifPour(c.id, f.date, f.sansPromo)) : f.montant })
                           })
                         }}
                           className={`group relative flex flex-col items-center gap-1 overflow-hidden rounded-2xl border px-2 py-2.5 text-xs font-extrabold backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 active:scale-95 ${actif ? 'border-white/60 text-white shadow-[0_12px_22px_-10px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.5)]' : 'border-white/70 bg-white/60 text-gray-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] hover:bg-white/85'}`}
@@ -811,6 +817,8 @@ export default function Abonnements() {
                   <Input type="date" value={modal.date} onChange={(e) => setModal((f) => {
                     // Tant que la date de début n'a pas été fixée à part, elle suit la souscription.
                     const next = { ...f, date: e.target.value }
+                    // Une autre date peut changer la promotion disponible : le prix d'un nouvel abonnement suit.
+                    if (!f.id && f.categorie !== 'perso' && tarifsNormaux[f.categorie] > 0 && !(f.categorie === 'classique' && !classiqueFixe)) next.montant = String(tarifPour(f.categorie, e.target.value, f.sansPromo))
                     if (!f.dateDebutManuelle) next.dateDebut = e.target.value
                     return recalculerDateFin(next)
                   })} />
@@ -863,7 +871,12 @@ export default function Abonnements() {
                   <Input type="number" min={tarifPlancher || 0} value={modal.montant} placeholder="ex : 15000" readOnly={prixFixe} className={prixFixe ? 'cursor-not-allowed bg-gray-100/80 font-bold text-gray-600' : ''}
                     onChange={(e) => setModal((f) => ({ ...f, montant: e.target.value }))} />
                 </FormGroup>
-                {!modal.id && prixFixe && prixAbo(modal.categorie).promo && <div className="mt-1.5"><PrixPromo resultat={prixAbo(modal.categorie)} align="start" /></div>}
+                {!libre && modal.categorie !== 'perso' && tarifsNormaux[modal.categorie] > 0 && (
+                  <div className="mt-1.5">
+                    <ChoixPromo couleur="#E8850F" resultat={prixAbo(modal.categorie, modal.date)} applique={!modal.sansPromo}
+                      onChange={() => setModal((f) => ({ ...f, sansPromo: !f.sansPromo, montant: String(tarifPour(f.categorie, f.date, !f.sansPromo)) }))} />
+                  </div>
+                )}
               </div>
               <div className="col-span-2" style={entree(9.6)}>
                 <FormGroup label={<Etiq icone={Wallet} couleur="#f59e0b">Mode de paiement</Etiq>} className="!mb-0" hint="Espèces ou Mobile Money">
