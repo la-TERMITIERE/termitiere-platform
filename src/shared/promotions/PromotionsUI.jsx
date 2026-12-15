@@ -35,6 +35,8 @@ export function PromoBanniere({ secteur, couleur = '#16a34a', className = '' }) 
               <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-sm font-extrabold text-gray-900">{p.nom}</span>
                 <span className="rounded-full px-2.5 py-0.5 text-xs font-extrabold text-white" style={{ background: couleur }}>{libelleReduction(p)}</span>
+                {p.portee === 'seances' && <span className="text-xs font-semibold text-gray-500">Séances</span>}
+                {p.portee === 'abonnements' && <span className="text-xs font-semibold text-gray-500">Abonnements</span>}
                 {p.fin && <span className="inline-flex items-center gap-1 text-xs font-semibold text-gray-500"><CalendarClock size={12} aria-hidden="true" /> jusqu'au {formatDateShort(p.fin)}</span>}
               </li>
             ))}

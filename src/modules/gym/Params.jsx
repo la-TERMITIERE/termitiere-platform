@@ -22,6 +22,13 @@ import { categorieLabel, CATEGORIES_GYM } from './data'
 import { formatMoney, formatDateShort } from '../../utils/formatters'
 import { ChampUnite, BoutonGym } from './uiHelpers'
 import { ParamsAvecPromotions } from '../../shared/promotions/PromotionsParams'
+
+// Une promotion Gym peut viser les séances, les abonnements, ou les deux.
+const PORTEES_GYM = [
+  { id: 'tous', label: 'Séances et abonnements', court: 'Séances et abonnements' },
+  { id: 'seances', label: 'Séances seulement', court: 'Séances seulement' },
+  { id: 'abonnements', label: 'Abonnements seulement', court: 'Abonnements seulement' }
+]
 import { cleCategorie, cleArticle } from '../../shared/promotions/promotions'
 
 const COULEUR = '#E8850F'
@@ -408,5 +415,5 @@ const CIBLES_GYM = [{ groupe: 'Catégories (séances et abonnements)', options: 
 
 // Paramètres : l'écran de réglages d'origine, plus l'onglet Promotions (réservé à l'administration).
 export default function Params() {
-  return <ParamsAvecPromotions secteur="gym" couleur={COULEUR} cibles={CIBLES_GYM}><ReglagesParams /></ParamsAvecPromotions>
+  return <ParamsAvecPromotions secteur="gym" couleur={COULEUR} cibles={CIBLES_GYM} portees={PORTEES_GYM}><ReglagesParams /></ParamsAvecPromotions>
 }

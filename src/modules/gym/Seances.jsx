@@ -88,7 +88,7 @@ export default function Seances() {
   // Promotion en cours sur une catégorie de séance : { prixNormal, prix, reduction, promo } (sans promotion, prix = tarif normal).
   // `sans` = l'agent a décidé de ne pas appliquer la promotion; `date` = jour de la séance (une promotion a ses dates).
   const { toutes: promos } = usePromotions('gym')
-  const prixSeance = (cat, date, sans = false) => appliquerPromo(sans ? [] : promos, { cles: [cleCategorie(cat)], prix: tarifs[cat] }, date || todayStr())
+  const prixSeance = (cat, date, sans = false) => appliquerPromo(sans ? [] : promos, { cles: [cleCategorie(cat)], prix: tarifs[cat], portee: 'seances' }, date || todayStr())
 
   const [modal, setModal] = useState(null)
   const [filtreSexe, setFiltreSexe] = useState('')

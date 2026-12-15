@@ -40,9 +40,9 @@ function Puce({ actif, couleur, onClick, children }) {
   )
 }
 
-const vide = () => ({ id: null, nom: '', type: 'pourcentage', valeur: '', tout: false, cibles: [], prixTexte: '', debut: todayStr(), fin: joursPlus(7), actif: true })
+const vide = () => ({ id: null, portee: 'tous', nom: '', type: 'pourcentage', valeur: '', tout: false, cibles: [], prixTexte: '', debut: todayStr(), fin: joursPlus(7), actif: true })
 
-export default function PromotionsParams({ secteur, couleur = '#16a34a', cibles = [] }) {
+export default function PromotionsParams({ secteur, couleur = '#16a34a', cibles = [], portees = [] }) {
   const { role, user } = useAuth()
   const peutEcrire = isFullAccessRole(role)
   const { toutes } = usePromotions(secteur)
@@ -62,7 +62,7 @@ export default function PromotionsParams({ secteur, couleur = '#16a34a', cibles 
   async function enregistrer() {
     if (!peutEcrire || enregistrement) return
     const prixCibles = lirePrixCibles(modal.prixTexte)
-    const donnees = { secteur, nom: modal.nom.trim(), type: modal.type, valeur: Number(modal.valeur), tout: !!modal.tout, cibles: modal.tout ? [] : modal.cibles, prixCibles: modal.tout ? [] : prixCibles, debut: modal.debut, fin: modal.fin, actif: modal.actif !== false }
+    const donnees = { secteur, ...(portees.length ? { portee: modal.portee || 'tous' } : {}), nom: modal.nom.trim(), type: modal.type, valeur: Number(modal.valeur), tout: !!modal.tout, cibles: modal.tout ? [] : modal.cibles, prixCibles: modal.tout ? [] : prixCibles, debut: modal.debut, fin: modal.fin, actif: modal.actif !== false }
     const erreur = validerPromotion(donnees)
     if (erreur) return toast.error(erreur)
     setEnregistrement(true)
@@ -121,6 +121,7 @@ export default function PromotionsParams({ secteur, couleur = '#16a34a', cibles 
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-base font-extrabold text-gray-900">{p.nom}</span>
                 <span className="rounded-full px-2.5 py-0.5 text-xs font-extrabold text-white" style={{ background: couleur }}>{libelleReduction(p)}</span>
+                {portees.length > 0 && p.portee && p.portee !== 'tous' && <span className="rounded-full border border-white/80 bg-white/70 px-2.5 py-0.5 text-[11px] font-extrabold text-gray-600">{portees.find((x) => x.id === p.portee)?.court || p.portee}</span>}
                 <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${st.classe}`}>{st.label}</span>
               </div>
               <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-gray-500"><CalendarClock size={13} aria-hidden="true" /> du {formatDateShort(p.debut)} au {formatDateShort(p.fin)}</p>
@@ -163,6 +164,15 @@ export default function PromotionsParams({ secteur, couleur = '#16a34a', cibles 
               </div>
               {Number(modal.valeur) > 0 && <p className="mt-1.5 text-xs text-gray-500">Exemple : un prix de {formatMoney(exemple)} passe à <strong className="text-emerald-700">{formatMoney(prixApres(modal, exemple))}</strong>.</p>}
             </div>
+
+            {portees.length > 0 && (
+              <div>
+                <p className="text-sm font-bold text-gray-700">S'applique à</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {portees.map((x) => <Puce key={x.id} actif={(modal.portee || 'tous') === x.id} couleur={couleur} onClick={() => maj('portee', x.id)}>{x.label}</Puce>)}
+                </div>
+              </div>
+            )}
 
             <div>
               <p className="text-sm font-bold text-gray-700">Ce qui est concerné</p>
@@ -207,7 +217,7 @@ export default function PromotionsParams({ secteur, couleur = '#16a34a', cibles 
 
 // Enveloppe des Paramètres d'un secteur : deux onglets, « Réglages » (l'écran existant, passé en enfant) et « Promotions ».
 // L'onglet Promotions n'apparaît que pour les rôles à accès complet.
-export function ParamsAvecPromotions({ secteur, couleur, cibles, children }) {
+export function ParamsAvecPromotions({ secteur, couleur, cibles, portees, children }) {
   const { role } = useAuth()
   const [onglet, setOnglet] = useState('reglages')
   if (!isFullAccessRole(role)) return children
@@ -215,7 +225,7 @@ export function ParamsAvecPromotions({ secteur, couleur, cibles, children }) {
     <div className="space-y-4">
       <PillTabs accent={couleur} taille="sm" active={onglet} onChange={setOnglet}
         tabs={[{ id: 'reglages', label: 'Réglages', icone: Settings }, { id: 'promotions', label: 'Promotions', icone: BadgePercent }]} />
-      {onglet === 'promotions' ? <PromotionsParams secteur={secteur} couleur={couleur} cibles={cibles} /> : children}
+      {onglet === 'promotions' ? <PromotionsParams secteur={secteur} couleur={couleur} cibles={cibles} portees={portees} /> : children}
     </div>
   )
 }

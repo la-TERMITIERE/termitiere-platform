@@ -146,7 +146,7 @@ export default function Abonnements() {
   // Promotion en cours sur une catégorie (ou sur ce prix) : { prixNormal, prix, reduction, promo }.
   // `sans` = l'agent a décidé de ne pas appliquer la promotion; `date` = jour de la souscription (une promotion a ses dates).
   const { toutes: promos } = usePromotions('gym')
-  const prixAbo = (cat, date, sans = false) => appliquerPromo(sans ? [] : promos, { cles: [cleCategorie(cat)], prix: tarifsNormaux[cat] }, date || todayStr())
+  const prixAbo = (cat, date, sans = false) => appliquerPromo(sans ? [] : promos, { cles: [cleCategorie(cat)], prix: tarifsNormaux[cat], portee: 'abonnements' }, date || todayStr())
   // Tarif d'une catégorie après promotion (un tarif absent reste absent).
   const tarifPour = (cat, date, sans = false) => (tarifsNormaux[cat] > 0 ? prixAbo(cat, date, sans).prix : tarifsNormaux[cat])
   const tarifs = Object.fromEntries(Object.keys(tarifsNormaux).map((cat) => [cat, tarifPour(cat)]))
