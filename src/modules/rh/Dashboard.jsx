@@ -1,7 +1,7 @@
 // RH — Tableau de bord (3 vues : Admin / Manager / Employé), aligné FEZIRE /hr/dashboard.
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Building2, Wallet, Users, CalendarCheck, CalendarDays, Receipt, FileText, BadgeCheck, ListChecks, Award, Clock, LayoutDashboard, UserX, PartyPopper, ShieldAlert, TrendingUp, GraduationCap, Plane, LogIn } from 'lucide-react'
+import { Building2, Wallet, Users, CalendarDays, Receipt, FileText, BadgeCheck, ListChecks, Award, Clock, LayoutDashboard, HandCoins, Briefcase, UserPlus, PartyPopper, ShieldAlert, TrendingUp, GraduationCap, Plane, LogIn } from 'lucide-react'
 import Card from '../../shared/ui/Card'
 import StatCard from '../../shared/ui/StatCard'
 import Button from '../../shared/ui/Button'
@@ -9,9 +9,8 @@ import { useCollection } from '../../hooks/useFirestore'
 import { useAuth } from '../../hooks/useAuth'
 import { formatMoney, formatDateShort, todayStr } from '../../utils/formatters'
 import { useDroitAnnuel, useTypesConge, libelleDemandeConge } from './droitConges'
-import { calculerBulletin, MOIS_LABELS, PAIE_CONFIG_DEFAUT, TYPES_PRESENCE } from './store/rhStore'
+import { calculerBulletin, MOIS_LABELS, PAIE_CONFIG_DEFAUT, TYPES_CONTRAT } from './store/rhStore'
 import DetailKpiModal from './DetailKpiModal'
-import ParSecteurRh from './ParSecteurRh'
 import { ListeCarte, EffectifAnneauCarte } from './CartesDashboard'
 import { PageHeader } from './rhui'
 import { OngletsBande, BoutonBande, ChampBande, CLASSE_CHAMP_BANDE } from '../../shared/ui/BandeauVolet'
@@ -26,7 +25,6 @@ export default function Dashboard() {
   const droitAnnuel = useDroitAnnuel()
   const typesConge = useTypesConge()
   const { data: employes } = useCollection('rh_employes')
-  const { data: presences } = useCollection('rh_presences')
   const { data: conges } = useCollection('rh_conges')
   const { data: bulletins } = useCollection('rh_bulletins')
   const { data: contrats } = useCollection('rh_contrats')
@@ -34,6 +32,11 @@ export default function Dashboard() {
   const { data: evaluations } = useCollection('rh_evaluations')
   const { data: taches } = useCollection('rh_taches')
   const { data: onboarding } = useCollection('rh_onboarding')
+  const { data: avances } = useCollection('rh_avances')
+  const { data: primes } = useCollection('rh_primes')
+  const { data: autorisations } = useCollection('rh_autorisations_salaire')
+  const { data: missions } = useCollection('rh_missions')
+  const { data: recrutements } = useCollection('rh_recrutements')
   const user = useAuth((s) => s.user)
   const navigate = useNavigate()
   const [vue, setVue] = useState('admin')
@@ -44,9 +47,6 @@ export default function Dashboard() {
 
   const kpi = useMemo(() => {
     const actifs = employes.filter((e) => (e.statut || 'actif') === 'actif')
-    const presToday = presences.filter((p) => p.date === today)
-    const retards = presToday.filter((p) => p.statut === 'retard').length
-    const absents = presToday.filter((p) => p.statut === 'absent').length
     const congesAttente = conges.filter((c) => (c.statut || 'en_attente') === 'en_attente')
     const bulletinsMois = bulletins.filter((b) => (b.mois || '') === moisCourant)
     const masseSalariale = bulletinsMois.length
@@ -55,10 +55,20 @@ export default function Dashboard() {
     const dans30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)
     const cddProches = contrats.filter((c) => c.type === 'cdd' && c.dateFin && c.dateFin >= today && c.dateFin <= dans30)
     const bulletinsAValider = bulletinsMois.filter((b) => (b.statut || 'brouillon') === 'brouillon').length
-    return { actifs: actifs.length, total: employes.length, presToday: presToday.length, retards, absents,
+    // Demandes en attente de décision : avances, primes, autorisations de salaire, missions.
+    const demandes = {
+      avances: avances.filter((a) => (a.statut || 'demandee') === 'demandee').length,
+      primes: primes.filter((x) => (x.statut || 'en_attente') === 'en_attente').length,
+      salaires: autorisations.filter((d) => (d.statut || 'en_attente') === 'en_attente').length,
+      missions: missions.filter((m) => (m.statut || 'demandee') === 'demandee').length
+    }
+    const demandesTotal = demandes.avances + demandes.primes + demandes.salaires + demandes.missions
+    const offresOuvertes = recrutements.filter((r) => r.statut === 'publiee').length
+    const entreesMois = employes.filter((e) => (e.dateEmbauche || '').startsWith(moisCourant)).length
+    return { actifs: actifs.length, total: employes.length, demandes, demandesTotal, offresOuvertes, entreesMois,
       congesAttente: congesAttente.length, masseSalariale, nbBulletins: bulletinsMois.length,
       cddProches, bulletinsAValider, coutEmployeur: Math.round(masseSalariale * (1 + PAIE_CONFIG_DEFAUT.tauxCnssEmployeur + PAIE_CONFIG_DEFAUT.tauxAmuEmployeur)) }
-  }, [employes, presences, conges, bulletins, contrats, today, moisCourant])
+  }, [employes, conges, bulletins, contrats, avances, primes, autorisations, missions, recrutements, today, moisCourant])
 
   const perimetre = VUES.find((v) => v.id === vue)?.perimetre
 
@@ -67,13 +77,6 @@ export default function Dashboard() {
     const nom = (e) => e?.nom || 'Sans nom'
     const enPoste = employes.filter((e) => (e.statut || 'actif') !== 'sorti')
     const auj = new Date(); auj.setHours(0, 0, 0, 0)
-
-    // Absents aujourd'hui : absence pointée ou congé approuvé qui couvre la date, avec le retour prévu.
-    const absents = new Map()
-    presences.filter((p) => p.date === today && (p.statut === 'absent' || p.statut === 'conge'))
-      .forEach((p) => absents.set(p.employeId, { id: p.employeId, libelle: p.employeNom || 'Employé', detail: p.statut === 'conge' ? 'En congé' : 'Absent' }))
-    conges.filter((c) => c.statut === 'approuve' && c.dateDebut <= today && c.dateFin >= today)
-      .forEach((c) => absents.set(c.employeId, { id: c.employeId, libelle: c.employeNom || 'Employé', detail: `En congé jusqu'au ${formatDateShort(c.dateFin)}` }))
 
     // Anniversaires d'embauche des 7 prochains jours (1 an et plus).
     const anciennete = enPoste.map((e) => {
@@ -106,6 +109,13 @@ export default function Dashboard() {
       if (!e.dateNaissance) manque.push('date de naissance')
       return manque.length ? { id: `i_${e.id}`, libelle: nom(e), detail: `Manque : ${manque.join(', ')}` } : null
     }).filter(Boolean)
+
+    // Répartition par type de contrat : le contrat le plus récent de chaque employé en poste.
+    const dernierContrat = new Map()
+    contrats.forEach((c) => { const prec = dernierContrat.get(c.employeId); if (!prec || (c.dateDebut || '') >= (prec.dateDebut || '')) dernierContrat.set(c.employeId, c) })
+    const typesContrat = {}
+    enPoste.forEach((e) => { const c = dernierContrat.get(e.id); const k = c ? (TYPES_CONTRAT[c.type]?.label || c.type || 'Autre') : 'Sans contrat'; typesContrat[k] = (typesContrat[k] || 0) + 1 })
+    const parContrat = Object.entries(typesContrat).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ id: `ct_${k}`, libelle: k, detail: `${n} employé${n > 1 ? 's' : ''}` }))
 
     // Effectif par département.
     const comptes = {}
@@ -144,13 +154,10 @@ export default function Dashboard() {
     const departement = moi?.departement || ''
     const idsEquipe = departement ? new Set(employes.filter((e) => e.departement === departement && (e.statut || 'actif') === 'actif').map((e) => e.id)) : null
     const dansEquipe = (id) => !idsEquipe || idsEquipe.has(id)
-    const presEquipe = presences.filter((p) => p.date === today && dansEquipe(p.employeId))
     const equipe = {
       departement,
       effectif: idsEquipe ? idsEquipe.size : employes.filter((e) => (e.statut || 'actif') === 'actif').length,
-      congesAttente: conges.filter((c) => (c.statut || 'en_attente') === 'en_attente' && dansEquipe(c.employeId)).length,
-      retards: presEquipe.filter((p) => p.statut === 'retard').length,
-      absents: presEquipe.filter((p) => p.statut === 'absent').length
+      congesAttente: conges.filter((c) => (c.statut || 'en_attente') === 'en_attente' && dansEquipe(c.employeId)).length
     }
     let perso = null
     if (moi) {
@@ -163,8 +170,6 @@ export default function Dashboard() {
     const contratsASurveiller = [...cdd, ...essai, ...incomplets]
     // Fiches de détail des KPI (fenêtre au clic). Les listes de l'équipe ne contiennent que le département du manager.
     const jourDe = (iso) => Math.round((new Date(`${iso}T00:00:00`) - auj) / 864e5)
-    const lignePresence = (p) => ({ id: p.id || `${p.date}_${p.employeId}`, libelle: p.employeNom || 'Employé', sous: p.heureArrivee ? `Arrivée à ${p.heureArrivee}` : '', detail: TYPES_PRESENCE[p.statut]?.label || p.statut || 'Pointé',
-      ton: p.statut === 'absent' ? 'rouge' : p.statut === 'retard' ? 'orange' : p.statut === 'present' ? 'vert' : 'gris' })
     const ligneConge = (c) => ({ id: c.id, libelle: c.employeNom || 'Employé', sous: libelleDemandeConge(typesConge, c) === '—' ? '' : libelleDemandeConge(typesConge, c), detail: `${formatDateShort(c.dateDebut)} au ${formatDateShort(c.dateFin)}${c.jours ? ` · ${c.jours} j` : ''}`, ton: 'orange' })
     const actifsLignes = (ids) => employes.filter((e) => (e.statut || 'actif') === 'actif' && (!ids || ids.has(e.id)))
       .sort((a, b) => (nom(a) < nom(b) ? -1 : 1)).map((e) => ({ id: e.id, libelle: nom(e), sous: e.poste || '', detail: e.departement || 'Sans département', ton: 'gris' }))
@@ -172,13 +177,29 @@ export default function Dashboard() {
     const masse = bulletinsMois.length ? bulletinsMois.reduce((t, b) => t + (Number(b.brutTotal) || 0), 0)
       : employes.filter((e) => (e.statut || 'actif') === 'actif').reduce((t, e) => t + calculerBulletin(e.salaire).brutTotal, 0)
     const congesAttenteListe = conges.filter((c) => (c.statut || 'en_attente') === 'en_attente')
+    const ligneDemande = (sous) => (d) => ({ id: `${sous}_${d.id}`, libelle: d.employeNom || d.employe || 'Employé', sous, detail: Number(d.montant) > 0 ? formatMoney(d.montant) : '', ton: 'orange' })
+    const demandesEnAttente = [
+      ...autorisations.filter((d) => (d.statut || 'en_attente') === 'en_attente').map(ligneDemande('Salaire')),
+      ...avances.filter((a) => (a.statut || 'demandee') === 'demandee').map(ligneDemande('Avance')),
+      ...primes.filter((x) => (x.statut || 'en_attente') === 'en_attente').map(ligneDemande('Prime')),
+      ...missions.filter((m) => (m.statut || 'demandee') === 'demandee').map(ligneDemande('Mission'))
+    ]
+    const entreesListe = employes.filter((e) => (e.dateEmbauche || '').startsWith(moisCourant)).sort((a, b) => (a.dateEmbauche < b.dateEmbauche ? -1 : 1))
+      .map((e) => ({ id: e.id, libelle: nom(e), sous: e.poste || '', detail: formatDateShort(e.dateEmbauche), ton: 'vert' }))
+    const offres = recrutements.filter((r) => r.statut === 'publiee')
     const fiches = {
+      demandes: { titre: 'Demandes à traiter', sous: 'Salaires, avances, primes et missions en attente de décision.', icone: HandCoins, couleur: '#f59e0b',
+        tuiles: [{ icone: Wallet, titre: 'Salaires', valeur: kpi.demandes.salaires }, { icone: HandCoins, titre: 'Avances', valeur: kpi.demandes.avances }, { icone: Award, titre: 'Primes', valeur: kpi.demandes.primes }, { icone: Plane, titre: 'Missions', valeur: kpi.demandes.missions }],
+        lignes: demandesEnAttente, vide: 'Aucune demande en attente.', lien: { to: kpi.demandes.salaires >= Math.max(kpi.demandes.avances, kpi.demandes.primes, kpi.demandes.missions) ? '/rh/autorisations-salaire' : kpi.demandes.avances >= Math.max(kpi.demandes.primes, kpi.demandes.missions) ? '/rh/avances' : kpi.demandes.primes >= kpi.demandes.missions ? '/rh/primes' : '/rh/missions', label: 'Ouvrir les demandes' } },
+      recrutement: { titre: 'Recrutement', sous: 'Les offres actuellement publiées.', icone: Briefcase, couleur: '#7c3aed',
+        tuiles: [{ icone: Briefcase, titre: 'Offres publiées', valeur: offres.length }, { icone: Users, titre: 'Postes à pourvoir', valeur: offres.reduce((s, r) => s + (Number(r.nbPostes) || 1), 0) }],
+        lignes: offres.map((r) => ({ id: r.id, libelle: r.poste || 'Offre', sous: r.departement || '', detail: `${Number(r.nbPostes) || 1} poste(s)`, ton: 'gris' })), vide: 'Aucune offre publiée.', lien: { to: '/rh/recrutement', label: 'Ouvrir le recrutement' } },
+      entrees: { titre: 'Entrées du mois', sous: 'Les employés arrivés ce mois-ci.', icone: UserPlus, couleur: '#16a34a',
+        tuiles: [{ icone: UserPlus, titre: 'Arrivées', valeur: entreesListe.length }],
+        lignes: entreesListe, vide: "Aucune arrivée ce mois-ci.", lien: { to: '/rh/employes', label: 'Ouvrir les employés' } },
       effectif: { titre: 'Effectif actif', sous: 'Les employés actifs, avec leur poste et leur département.', icone: Users, couleur: '#0284c7',
         tuiles: [{ icone: Users, titre: 'Actifs', valeur: actifsLignes().length }, { icone: Wallet, titre: 'Répertoriés', valeur: employes.length, sous: 'sorties comprises' }, { icone: Building2, titre: 'Départements', valeur: new Set(actifsLignes().map((l) => l.detail)).size }],
         lignes: actifsLignes(), vide: 'Aucun employé actif enregistré.', lien: { to: '/rh/employes', label: 'Ouvrir les employés' } },
-      presences: { titre: 'Présences du jour', sous: 'Les pointages enregistrés aujourd\'hui.', icone: CalendarCheck, couleur: '#16a34a',
-        tuiles: [{ icone: CalendarCheck, titre: 'Pointages', valeur: presences.filter((p) => p.date === today).length }, { icone: Clock, titre: 'Retards', valeur: presences.filter((p) => p.date === today && p.statut === 'retard').length, couleur: '#f59e0b' }, { icone: UserX, titre: 'Absents', valeur: presences.filter((p) => p.date === today && p.statut === 'absent').length, couleur: '#dc2626' }],
-        lignes: presences.filter((p) => p.date === today).map(lignePresence), vide: "Aucun pointage enregistré aujourd'hui.", lien: { to: '/rh/presences', label: 'Ouvrir les présences' } },
       conges: { titre: 'Congés à traiter', sous: 'Les demandes en attente de validation.', icone: CalendarDays, couleur: '#f59e0b',
         tuiles: [{ icone: CalendarDays, titre: 'En attente', valeur: congesAttenteListe.length }, { icone: Clock, titre: 'Jours demandés', valeur: congesAttenteListe.reduce((t, c) => t + (Number(c.jours) || 0), 0) }],
         lignes: congesAttenteListe.map(ligneConge), vide: 'Aucune demande en attente.', lien: { to: '/rh/conges', label: 'Ouvrir les congés' } },
@@ -201,18 +222,15 @@ export default function Dashboard() {
         tuiles: [{ icone: Users, titre: 'Collaborateurs', valeur: actifsLignes(idsEquipe).length }], lignes: actifsLignes(idsEquipe), vide: 'Aucun collaborateur actif.', lien: { to: '/rh/organigramme', label: "Ouvrir l'organigramme" } },
       equipeConges: { titre: 'Congés équipe à valider', sous: 'Les demandes en attente de votre équipe.', icone: CalendarDays, couleur: '#f59e0b',
         tuiles: [{ icone: CalendarDays, titre: 'En attente', valeur: congesAttenteListe.filter((c) => dansEquipe(c.employeId)).length }],
-        lignes: congesAttenteListe.filter((c) => dansEquipe(c.employeId)).map(ligneConge), vide: 'Aucune demande en attente.', lien: { to: '/rh/conges', label: 'Ouvrir les congés' } },
-      equipePointage: { titre: 'Anomalies de pointage', sous: "Retards et absences d'aujourd'hui dans votre équipe.", icone: Clock, couleur: '#dc2626',
-        tuiles: [{ icone: Clock, titre: 'Retards', valeur: equipe.retards, couleur: '#f59e0b' }, { icone: UserX, titre: 'Absents', valeur: equipe.absents, couleur: '#dc2626' }],
-        lignes: presEquipe.filter((p) => p.statut === 'retard' || p.statut === 'absent').map(lignePresence), vide: "Aucune anomalie aujourd'hui.", lien: { to: '/rh/presences', label: 'Ouvrir les présences' } }
+        lignes: congesAttenteListe.filter((c) => dansEquipe(c.employeId)).map(ligneConge), vide: 'Aucune demande en attente.', lien: { to: '/rh/conges', label: 'Ouvrir les congés' } }
     }
     // Étapes d'arrivée et de départ à faire : en retard, du jour ou des 7 prochains jours (programmées dans RH, Contrats et dossiers, Arrivées et départs).
     const dans7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)
     const etapesRH = onboarding.filter((o) => o.statut !== 'fait' && o.datePrevue && o.datePrevue <= dans7)
       .sort((a, b) => (a.datePrevue < b.datePrevue ? -1 : 1))
       .map((o) => ({ id: o.id, libelle: o.employeNom || 'Employé', detail: `${o.type === 'offboarding' ? 'Départ' : 'Arrivée'} : ${o.etape} · ${o.datePrevue < today ? 'en retard' : o.datePrevue === today ? "aujourd'hui" : formatDateShort(o.datePrevue)}` }))
-    return { fiches, etapesRH, absents: [...absents.values()], anciennete, contratsASurveiller, congesPrevus, parDepartement, paie5, retard, perso, equipe }
-  }, [employes, presences, conges, bulletins, contrats, formations, evaluations, taches, onboarding, today, user, droitAnnuel, typesConge])
+    return { fiches, etapesRH, parContrat, anciennete, contratsASurveiller, congesPrevus, parDepartement, paie5, retard, perso, equipe }
+  }, [employes, conges, bulletins, contrats, avances, primes, autorisations, missions, recrutements, formations, evaluations, taches, onboarding, today, user, droitAnnuel, typesConge])
 
   return (
     <div className="space-y-5">
@@ -227,20 +245,20 @@ export default function Dashboard() {
       {vue === 'admin' && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard title="Effectif Actif" value={kpi.actifs} sub={`sur ${kpi.total} répertorié(s)`} accent="#0284c7" icon={Users} onClick={() => setOuvert('effectif')} />
-          <StatCard title="Présences du Jour" value={kpi.presToday} sub={`${kpi.retards} retard(s) • ${kpi.absents} absent(s)`} accent="#16a34a" icon={CalendarCheck} onClick={() => setOuvert('presences')} />
           <StatCard title="Congés à Traiter" value={kpi.congesAttente} sub="À valider par RH/Manager" accent="#f59e0b" icon={CalendarDays} onClick={() => setOuvert('conges')} />
+          <StatCard title="Demandes à Traiter" value={kpi.demandesTotal} sub="Salaires, avances, primes, missions" accent="#f59e0b" icon={HandCoins} onClick={() => setOuvert('demandes')} />
           <StatCard title="Paie du Mois" value={formatMoney(kpi.masseSalariale)} sub={`Coût employeur : ${formatMoney(kpi.coutEmployeur)}`} accent="#7c3aed" icon={Receipt} onClick={() => setOuvert('paie')} />
           <StatCard title="Échéances CDD" value={kpi.cddProches.length} sub="Fins de contrat < 30 jours" accent="#dc2626" icon={FileText} onClick={() => setOuvert('cdd')} />
           <StatCard title="Bulletins à Valider" value={kpi.bulletinsAValider} sub={`sur ${kpi.nbBulletins} bulletin(s) du mois`} accent="#0d9488" icon={BadgeCheck} onClick={() => setOuvert('bulletins')} />
+          <StatCard title="Recrutement" value={kpi.offresOuvertes} sub="Offre(s) publiée(s)" accent="#7c3aed" icon={Briefcase} onClick={() => setOuvert('recrutement')} />
+          <StatCard title="Entrées du Mois" value={kpi.entreesMois} sub="Nouveaux employés ce mois-ci" accent="#16a34a" icon={UserPlus} onClick={() => setOuvert('entrees')} />
         </div>
       )}
-
-      {vue === 'admin' && <ParSecteurRh employes={employes} presences={presences} />}
 
       {vue === 'admin' && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <EffectifAnneauCarte parDepartement={details.parDepartement} rang={0} />
-          <ListeCarte rang={1} icone={UserX} couleur="#dc2626" titre="Absents aujourd'hui" sous="Absences et congés en cours" lignes={details.absents} vide="Personne n'est absent aujourd'hui." />
+          <ListeCarte rang={1} icone={Briefcase} couleur="#0d9488" lien={{ to: '/rh/contrats', label: 'Ouvrir les contrats' }} titre="Répartition par contrat" sous="Type de contrat des employés en poste" lignes={details.parContrat} vide="Aucun employé en poste." />
           <ListeCarte rang={2} icone={PartyPopper} couleur="#f59e0b" titre="Ancienneté à fêter" sous="Anniversaires d'embauche des 7 prochains jours" lignes={details.anciennete} vide="Aucun anniversaire d'embauche cette semaine." />
           <ListeCarte rang={3} icone={ShieldAlert} couleur="#ea580c" lien={{ to: '/rh/conformite', label: 'Voir toutes les alertes de conformité' }} titre="Contrats à surveiller" sous="Fins de CDD, essais en cours, dossiers incomplets" lignes={details.contratsASurveiller} vide="Aucun contrat à surveiller." max={6} />
           <ListeCarte rang={4} icone={Plane} couleur="#0284c7" titre="Congés prévus ce mois-ci" sous="Congés approuvés, en cours ou à venir" lignes={details.congesPrevus} vide="Aucun congé prévu ce mois-ci." />
@@ -252,9 +270,8 @@ export default function Dashboard() {
 
       {vue === 'manager' && (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <StatCard title="Congés Équipe à Valider" value={details.equipe.congesAttente} sub="Demandes en attente" accent="#f59e0b" icon={CalendarDays} onClick={() => setOuvert('equipeConges')} />
-            <StatCard title="Anomalies de Pointage" value={details.equipe.retards + details.equipe.absents} sub={`${details.equipe.retards} retard(s) • ${details.equipe.absents} absent(s)`} accent="#dc2626" icon={Clock} onClick={() => setOuvert('equipePointage')} />
             <StatCard title="Effectif de l'Équipe" value={details.equipe.effectif} sub={details.equipe.departement ? `Département : ${details.equipe.departement}` : 'Collaborateurs actifs'} accent="#0284c7" icon={Users} onClick={() => setOuvert('equipeEffectif')} />
           </div>
           {!details.equipe.departement && (
@@ -289,7 +306,6 @@ export default function Dashboard() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <ActionTile to="/rh/conges" icon={CalendarDays} label="Poser une demande" />
               <ActionTile to="/rh/paie" icon={Receipt} label="Voir mon bulletin" />
-              <ActionTile to="/rh/presences" icon={Clock} label="Pointer arrivée/départ" />
               <ActionTile to="/rh/impacts" icon={Award} label="Publier une reconnaissance" />
             </div>
           </Card>

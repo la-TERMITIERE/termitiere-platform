@@ -249,8 +249,7 @@ export default function SectorBesoins({ secteurId }) {
     setObservationEdit(null)
   }
 
-  // ── Validation / refus — réservés à l'administration. Valider crée aussitôt une
-  // demande de décaissement dans E-DÉPENSES (même circuit que toutes les dépenses).
+  // ── Validation / refus — réservés à l'administration. Valider crée aussitôt la dépense, décaissée, dans E-DÉPENSES.
   async function creerDemandeDecaissement(b) {
     const id = genId()
     await setItem('depense_depenses', id, {
@@ -266,7 +265,9 @@ export default function SectorBesoins({ secteurId }) {
       noteOrigine: b.note || '',
       natureFlux: 'exploitation',
       sourceFinancement: 'entreprise',
-      statut: 'en_attente',
+      statut: 'decaissee',
+      approuveePar: user?.nom || user?.login || '—', approuveeLe: Date.now(),
+      certifieePar: user?.nom || user?.login || '—', certifieeLe: Date.now(),
       source: 'besoin', besoinId: b.id,
       enregistrePar: b.demandePar || user?.nom || user?.login || '—',
       enregistreParUid: b.demandeParUid || user?.uid || null,
@@ -282,15 +283,15 @@ export default function SectorBesoins({ secteurId }) {
     await updateItem('sector_besoins', b.id, {
       validation: 'valide', valideParText: user?.nom || user?.login || '—', valideLe: Date.now(), depenseId
     })
-    await audit(secteurId, 'besoin_valide', `${b.titre} : demande de décaissement créée (${Number(b.montant || 0).toLocaleString('fr-FR')} FCFA)`)
+    await audit(secteurId, 'besoin_valide', `${b.titre} : dépense décaissée directement (${Number(b.montant || 0).toLocaleString('fr-FR')} FCFA)`)
     const destinataires = destinatairesDecision(b)
     if (destinataires.length) {
-      await notify({ type: 'success', title: '✅ Besoin validé', body: `${b.titre} : envoyé en autorisation de décaissement`, module: secteurId, forUsers: destinataires, link: `/${secteurId}/besoins` }).catch(() => {})
+      await notify({ type: 'success', title: '✅ Besoin validé', body: `${b.titre} : dépense décaissée et enregistrée dans E-DÉPENSES`, module: secteurId, forUsers: destinataires, link: `/${secteurId}/besoins` }).catch(() => {})
     }
     await notify({
-      type: 'demande', title: '💰 Décaissement à traiter',
-      body: `${b.titre} : ${Number(b.montant || 0).toLocaleString('fr-FR')} FCFA (besoin validé par ${user?.nom || '—'})`,
-      module: 'depense', forRoles: BESOINS_NOTIF_ROLES, excludeUid: user?.uid, link: '/depense/demandes'
+      type: 'info', title: '💸 Dépense enregistrée',
+      body: `${b.titre} : ${Number(b.montant || 0).toLocaleString('fr-FR')} FCFA, décaissée directement (besoin validé par ${user?.nom || '—'})`,
+      module: 'depense', forRoles: BESOINS_NOTIF_ROLES, excludeUid: user?.uid, link: '/depense/liste'
     }).catch(() => {})
   }
   async function refuserBesoin(b, motif = '') {

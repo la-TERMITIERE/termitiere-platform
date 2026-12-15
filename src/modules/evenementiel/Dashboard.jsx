@@ -13,6 +13,7 @@ import StatCard from '../../shared/ui/StatCard'
 import ObjectifKpi, { libelleObjectif } from '../comptabilite/ObjectifKpi'
 import ListeFacturesVerre from '../comptabilite/ListeFacturesVerre'
 import FelicitationObjectif from '../comptabilite/FelicitationObjectif'
+import { PromoBanniere } from '../../shared/promotions/PromotionsUI'
 import { useQuotas, useObjectifPole } from '../comptabilite/quotas'
 import Card from '../../shared/ui/Card'
 import Modal from '../../shared/ui/Modal'
@@ -250,6 +251,8 @@ export default function Dashboard() {
       <AlerteVentesAFacturer ventes={role === 'agent' ? ventes.filter((v) => !v.agentId || v.agentId === uid) : ventes} factures={factures} />
       {role === 'agent' && <AlerteVentesBrouillon ventes={ventes} uid={uid} />}
       <AlerteAutorisations demandes={demandes} />
+
+      <PromoBanniere secteur="evenementiel" couleur="#475569" />
 
       <FelicitationObjectif poleId="briques" secteur="de la Briqueterie" couleur="#475569" />
       {objectifsPoles.transport > 0 && <FelicitationObjectif poleId="transport" secteur="du Transport" couleur="#0891b2" />}

@@ -19,8 +19,6 @@ import Rattachements from './Rattachements'
 import TitresBadges from './TitresBadges'
 // Temps & Paie
 import Conges from './Conges'
-import Presences from './Presences'
-import PresencesConfiguration from './PresencesConfiguration'
 import CongesConfiguration from './CongesConfiguration'
 import Paie from './Paie'
 import PaieConfiguration from './PaieConfiguration'
@@ -77,8 +75,6 @@ export default function RhModule() {
       <Route path="titres-badges" element={<TitresBadges />} />
       <Route path="conges" element={<Conges />} />
       <Route path="conges-configuration" element={<GardeAdmin><CongesConfiguration /></GardeAdmin>} />
-      <Route path="presences" element={<Presences />} />
-      <Route path="presences-configuration" element={<GardeAdmin><PresencesConfiguration /></GardeAdmin>} />
       <Route path="paie" element={<Paie />} />
       <Route path="paie-configuration" element={<GardeAdmin><PaieConfiguration /></GardeAdmin>} />
       <Route path="etat-salaires" element={<EtatSalaires />} />

@@ -79,7 +79,6 @@ GROUPES_RH.push(
       { to: '/rh/paie-configuration', label: 'Paie', icone: Receipt },
       { to: '/rh/missions-configuration', label: 'Missions', icone: Plane },
       { to: '/rh/primes-configuration', label: 'Primes', icone: Gift },
-      { to: '/rh/presences-configuration', label: 'Présences', icone: Clock3 },
       { to: '/rh/conges-configuration', label: 'Congés', icone: CalendarDays },
       { to: '/rh/rattachements', label: 'Comptes', icone: Handshake }
     ]

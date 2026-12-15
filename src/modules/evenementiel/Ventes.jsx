@@ -27,6 +27,8 @@ import Select from '../../shared/forms/Select'
 import { useCollection } from '../../hooks/useFirestore'
 import { useAuth } from '../../hooks/useAuth'
 import { useBriqueterieStore } from './store/referentielStore'
+import { usePromotions, PrixPromo } from '../../shared/promotions/PromotionsUI'
+import { appliquerPromo, cleArticle, traceDePromo } from '../../shared/promotions/promotions'
 import { addItem, updateItem, removeItem, setItem, ts } from '../../core/db'
 import { audit } from '../../core/audit'
 import { demanderMotif } from '../../core/motifSuppression'
@@ -62,6 +64,9 @@ export default function Ventes() {
   const { data: demandes } = useCollection('evenementiel_demandes')
   const { data: factures } = useCollection('evenementiel_factures')
   const briques = useBriqueterieStore((s) => s.briques)
+  // Prix de vente d'une brique après la promotion en cours (sur cette brique ou sur ce prix) : { prixNormal, prix, reduction, promo }.
+  const { enCours: promos } = usePromotions('evenementiel')
+  const prixBrique = (b) => appliquerPromo(promos, { cles: b ? [cleArticle(b.id)] : [], prix: b?.tarifVente })
 
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(null)
@@ -149,7 +154,7 @@ export default function Ventes() {
       id: null,
       clientId: '', clientNom: '', clientTel: '', clientAdresse: '', clientProfession: '',
       dateChargement: todayStr(),
-      lignes: [{ briqueId: briques.find((b) => b.id !== 'caillasses')?.id || '', qte: 100, prixUnitaire: 350 }],
+      lignes: [(() => { const b0 = briques.find((b) => b.id !== 'caillasses'); return { briqueId: b0?.id || '', qte: 100, prixUnitaire: b0 ? (prixBrique(b0).prix || 350) : 350 } })()],
       notes: '', demanderAussi: false
     })
     setOpen(true)
@@ -208,7 +213,8 @@ export default function Ventes() {
       const b = briques.find((x) => x.id === l.briqueId)
       const qte = parseInt(l.qte) || 0
       const pu = parseFloat(l.prixUnitaire) || b?.tarifVente || 0
-      return { briqueId: b?.id, briqueNom: b?.nom, qte, prixUnitaire: pu, montant: qte * pu }
+      const rp = prixBrique(b)
+      return { briqueId: b?.id, briqueNom: b?.nom, qte, prixUnitaire: pu, montant: qte * pu, ...(rp.promo && pu === rp.prix ? traceDePromo(rp) : {}) }
     })
     const total = lignes.reduce((s, l) => s + l.montant, 0)
     if (form.id) {
@@ -575,7 +581,7 @@ export default function Ventes() {
                           const b = briques.find((x) => x.id === e.target.value)
                           setForm((f) => {
                             const lignes = [...f.lignes]
-                            lignes[i] = { ...lignes[i], briqueId: e.target.value, prixUnitaire: b?.tarifVente || 0 }
+                            lignes[i] = { ...lignes[i], briqueId: e.target.value, prixUnitaire: prixBrique(b).prix }
                             return { ...f, lignes }
                           })
                         }}>
@@ -589,6 +595,12 @@ export default function Ventes() {
                         }} />
                         <div className="col-span-2 flex items-center justify-end font-bold text-secondary md:col-span-3">{formatMoney(qte * (parseFloat(l.prixUnitaire) || 0))}</div>
                       </div>
+                      {(() => {
+                        const rp = prixBrique(briques.find((x) => x.id === l.briqueId))
+                        return rp.promo && Number(l.prixUnitaire) === rp.prix
+                          ? <div className="mt-1.5 flex items-end justify-end gap-2"><span className="pb-0.5 text-[11px] text-gray-500">Prix de la brique</span><PrixPromo resultat={rp} /></div>
+                          : null
+                      })()}
                       <p className={`mt-1.5 flex items-center gap-1 text-[11px] ${insuffisant ? 'font-bold text-red-600' : 'text-gray-500'}`}>
                         {insuffisant && <AlertTriangle size={11} className="animate-pulse" />}
                         Stock prêt : {formatNumber(stock)}{insuffisant ? ` : insuffisant pour ${formatNumber(qte)} brique(s)` : ''}
@@ -598,7 +610,7 @@ export default function Ventes() {
                 })}
               </div>
               <div className="mt-2.5">
-                <BoutonAjout onClick={() => setForm((f) => ({ ...f, lignes: [...f.lignes, { briqueId: briques[0]?.id, qte: 100, prixUnitaire: briques[0]?.tarifVente || 0 }] }))}>Ligne</BoutonAjout>
+                <BoutonAjout onClick={() => setForm((f) => ({ ...f, lignes: [...f.lignes, { briqueId: briques[0]?.id, qte: 100, prixUnitaire: prixBrique(briques[0]).prix }] }))}>Ligne</BoutonAjout>
               </div>
             </div>
 

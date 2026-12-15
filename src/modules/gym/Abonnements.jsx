@@ -37,6 +37,8 @@ import QrCarnetModal from './QrCarnetModal'
 import CalendrierPresences from './CalendrierPresences'
 import { useSite, matchSite } from './site/useSite'
 import { SexeBoutons, SexeFiltre, SexeBadge } from './SexeUI'
+import { usePromotions, PrixPromo } from '../../shared/promotions/PromotionsUI'
+import { appliquerPromo, cleCategorie, traceDePromo } from '../../shared/promotions/promotions'
 
 const COULEUR = '#A6342A'
 const COULEUR2 = '#E8850F'
@@ -140,7 +142,12 @@ export default function Abonnements() {
   // alors comme Simple/VIP (durée fixe 1 mois, prix pré-rempli). `null` (Lomé, par
   // défaut) : Classique garde son prix ET sa durée libres à la saisie.
   const classiqueFixe = params.tarifAbonnementClassique != null
-  const tarifs = { simple: params.tarifAbonnementSimple, classique: params.tarifAbonnementClassique, vip: params.tarifAbonnementVip }
+  const tarifsNormaux = { simple: params.tarifAbonnementSimple, classique: params.tarifAbonnementClassique, vip: params.tarifAbonnementVip }
+  // Promotion en cours sur une catégorie (ou sur ce prix) : { prixNormal, prix, reduction, promo }.
+  const { enCours: promos } = usePromotions('gym')
+  const prixAbo = (cat) => appliquerPromo(promos, { cles: [cleCategorie(cat)], prix: tarifsNormaux[cat] })
+  // Tarifs appliqués : ceux de Paramètres, réduits par la promotion en cours (un tarif absent reste absent).
+  const tarifs = Object.fromEntries(Object.entries(tarifsNormaux).map(([cat, base]) => [cat, base > 0 ? prixAbo(cat).prix : base]))
 
   const [modal, setModal] = useState(null)
   const [filtreSexe, setFiltreSexe] = useState('')
@@ -215,7 +222,7 @@ export default function Abonnements() {
       clientNom: a.clientNom, sexe: sexeDe(a, idxSexe), telephone: '', categorie: (estCategoriePerso(a.categorie) || a.categorie === 'classique') ? 'perso' : a.categorie, categorieNom: a.categorie === 'classique' ? NOM_CLASSIQUE : nomCategoriePerso(a.categorie), ...(lirePeriode(nomCategoriePerso(a.categorie)) || {}),
       dureeJours: a.dureeJours != null ? String(a.dureeJours) : String(Math.max(1, Math.round((new Date(a.dateFin) - new Date(dateDebut)) / 86400000))),
       dateFin: a.dateFin, dateFinManuelle: true,
-      montant: String(a.montant), notes: a.notes || '', modePaiement: a.modePaiement || 'especes', motifPrix: a.motifPrix || ''
+      montant: String(a.montant), notes: a.notes || '', modePaiement: a.modePaiement || 'especes', motifPrix: a.motifPrix || '', promoId: a.promoId || ''
     }
   }
 
@@ -334,7 +341,8 @@ export default function Abonnements() {
     // Le prix reste modifiable (ex. tarif négocié, majoration) mais ne peut pas descendre
     // sous le tarif de référence de Paramètres — plancher, pas prix imposé. Un Classique
     // à prix libre (Lomé) n'a pas de tarif de référence : aucun plancher ne s'applique.
-    const tarifPlancher = (personnalise || (d.categorie === 'classique' && !classiqueFixe)) ? null : tarifs[d.categorie]
+    const tarifPlancher = (personnalise || (d.categorie === 'classique' && !classiqueFixe) || (d.id && d.promoId)) ? null : tarifs[d.categorie]
+    const rpAbo = !d.id && tarifPlancher > 0 ? prixAbo(d.categorie) : null // promotion appliquée à cet abonnement, gardée sur sa fiche
     if (!d.id && tarifPlancher > 0 && Number(d.montant) !== tarifPlancher) {
       return toast.error(`Le montant de cette catégorie est fixé à ${formatMoney(tarifPlancher)} (tarif de Paramètres)`)
     }
@@ -407,6 +415,7 @@ export default function Abonnements() {
         date: d.date, dateDebut, dateFin, clientNom, ...(clientId ? { clientId } : {}), sexe: d.sexe, categorie: d.categorie,
         dureeJours: (personnalise || (d.categorie === 'classique' && !classiqueFixe) || estCategoriePerso(d.categorie)) ? Number(d.dureeJours) : null,
         montant: total, modePaiement,
+        ...traceDePromo(rpAbo),
         ...(personnalise ? { motifPrix: d.motifPrix.trim() } : {}),
         notes: d.notes.trim(), site, coachId, coachNom,
         ...(d.renouvelleDe ? { renouvelleDe: d.renouvelleDe } : {}),
@@ -644,7 +653,7 @@ export default function Abonnements() {
         </>}>
         {modal && (() => {
           const libre = modal.categorie === 'classique' && !classiqueFixe
-          const tarifPlancher = libre ? null : tarifs[modal.categorie]
+          const tarifPlancher = (libre || (modal.id && modal.promoId)) ? null : tarifs[modal.categorie]
           const prixFixe = modal.categorie !== 'perso' && tarifPlancher > 0 // seul « Personnalisé » a un montant libre
           const differe = (modal.dateDebut || modal.date) > todayStr()
           const entree = (i) => ({ animation: `ab-entree 0.4s ease-out ${i * 0.06}s both` })
@@ -750,7 +759,10 @@ export default function Abonnements() {
                             <Ic size={16} className="transition-transform duration-300 group-hover:scale-110" />
                           </span>
                           <span className="relative">{c.label}</span>
-                          {tarif != null && tarif > 0 && <span className={`relative text-[10px] font-semibold ${actif ? 'text-white/85' : 'text-gray-400'}`}>{formatMoney(tarif)}</span>}
+                          {tarif != null && tarif > 0 && (tarif < tarifsNormaux[c.id] ? (<>
+                            <span className="relative text-[10px] font-semibold line-through opacity-70">{formatMoney(tarifsNormaux[c.id])}</span>
+                            <span className={`relative text-[11px] font-black ${actif ? 'text-white' : 'text-emerald-700'}`}>{formatMoney(tarif)}</span>
+                          </>) : <span className={`relative text-[10px] font-semibold ${actif ? 'text-white/85' : 'text-gray-400'}`}>{formatMoney(tarif)}</span>)}
                           {c.id === 'perso' && <span className={`relative text-[10px] font-semibold ${actif ? 'text-white/85' : 'text-gray-400'}`}>Libre</span>}
                         </button>
                       )
@@ -851,6 +863,7 @@ export default function Abonnements() {
                   <Input type="number" min={tarifPlancher || 0} value={modal.montant} placeholder="ex : 15000" readOnly={prixFixe} className={prixFixe ? 'cursor-not-allowed bg-gray-100/80 font-bold text-gray-600' : ''}
                     onChange={(e) => setModal((f) => ({ ...f, montant: e.target.value }))} />
                 </FormGroup>
+                {!modal.id && prixFixe && prixAbo(modal.categorie).promo && <div className="mt-1.5"><PrixPromo resultat={prixAbo(modal.categorie)} align="start" /></div>}
               </div>
               <div className="col-span-2" style={entree(9.6)}>
                 <FormGroup label={<Etiq icone={Wallet} couleur="#f59e0b">Mode de paiement</Etiq>} className="!mb-0" hint="Espèces ou Mobile Money">

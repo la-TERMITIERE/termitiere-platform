@@ -1,6 +1,6 @@
 // Employés — CRUD complet.
 import { useState, useMemo } from 'react'
-import { Plus, Trash2, Pencil, UserRound, Briefcase, Building2, CalendarDays, Banknote, Phone, MapPin, FileText, Link2, BookOpen, TrendingUp, Cake, Package } from 'lucide-react'
+import { Plus, Trash2, Pencil, UserRound, Briefcase, Building2, CalendarDays, Banknote, Phone, MapPin, FileText, Link2, BookOpen, TrendingUp, Cake, Package, Hash } from 'lucide-react'
 import { ecartCompetence } from './competencesFormations'
 import DetailFiche from './DetailFiche'
 import Card from '../../shared/ui/Card'
@@ -22,6 +22,7 @@ import { visuelDepartement } from './departementsVisuel'
 import { COL, TYPES_CONTRAT } from './store/rhStore'
 import { PageHeader, Champ, ModalRh, ChoixBoutons } from './rhui'
 import { usePeutSupprimerRh } from './suppression'
+import { prochainMatricule, planAttribution, comparerParNom } from './matricules'
 import { OngletsBande, BoutonBande, ChampBande, CLASSE_CHAMP_BANDE } from '../../shared/ui/BandeauVolet'
 import { UserCircle as IconeEmployes } from 'lucide-react'
 
@@ -71,6 +72,7 @@ export default function Employes() {
   }))
   const [modal, setModal] = useState(null)
   const [enregistrement, setEnregistrement] = useState(false)
+  const [attribution, setAttribution] = useState(false)
   const peutSupprimer = usePeutSupprimerRh() // le bouton Supprimer est réservé à l'administration
   const [filtreLoc, setFiltreLoc] = useState('') // '' (toutes), 'Lomé', 'Kara' ou 'autre'
   const [texteLoc, setTexteLoc] = useState('') // saisie du filtre « Autre » : une localité autre que Lomé et Kara
@@ -83,6 +85,7 @@ export default function Employes() {
     return {
       titre: e.nom, sous: [e.poste, e.departement].filter(Boolean).join(' · ') || 'Employé',
       tuiles: [
+        { icone: Hash, label: 'Identifiant', valeur: e.matricule },
         { icone: Briefcase, label: 'Poste', valeur: e.poste },
         { icone: Building2, label: 'Département', valeur: e.departement },
         { icone: MapPin, label: 'Localité', valeur: e.localite },
@@ -113,9 +116,23 @@ export default function Employes() {
   const estBase = (e) => LOCALITES_BASE.some((l) => sansAccent(l) === sansAccent(e.localite))
   const autresLocalites = localitesUtilisees.filter((l) => !LOCALITES_BASE.some((b) => sansAccent(b) === sansAccent(l)))
   const nbParLoc = (l) => employes.filter((e) => sansAccent(e.localite) === sansAccent(l)).length
-  const employesAffiches = !filtreLoc ? employes
+  const employesFiltres = !filtreLoc ? employes
     : filtreLoc === 'autre' ? employes.filter((e) => !estBase(e) && (!texteLoc.trim() || sansAccent(e.localite).includes(sansAccent(texteLoc))))
     : employes.filter((e) => sansAccent(e.localite) === sansAccent(filtreLoc))
+  const employesAffiches = [...employesFiltres].sort(comparerParNom)
+  // Fiches sans identifiant : attribuées par ordre alphabétique, à la suite des numéros existants de chaque série (EMP, SEC, DIR).
+  const sansId = useMemo(() => planAttribution(employes, comptes), [employes, comptes])
+  async function attribuer() {
+    if (attribution || sansId.length === 0) return
+    setAttribution(true)
+    try {
+      for (const p of sansId) await updateItem('rh_employes', p.id, { matricule: p.matricule })
+      toast.success(`${sansId.length} identifiant(s) attribué(s) ✓`)
+    } catch (err) {
+      console.error('Attribution des identifiants impossible', err)
+      toast.error(err?.message || 'Attribution impossible : réessayez')
+    } finally { setAttribution(false) }
+  }
 
   // Postes proposés : ceux du catalogue (le département choisi d'abord), puis des postes types selon la catégorie de ce département.
   const categorieDep = useMemo(() => {
@@ -143,7 +160,8 @@ export default function Employes() {
     const nom = (t) => String(t || '').trim().toLowerCase()
     const dep = String(e.departement || '').trim()
     const poste = String(e.poste || '').trim()
-    const fiche = { ...e, departement: dep, poste, localite: String(e.localite || '').trim() }
+    const matricule = String(e.matricule || '').trim() || prochainMatricule(e, employes, comptes)
+    const fiche = { ...e, matricule, departement: dep, poste, localite: String(e.localite || '').trim() }
     // Un département ou un poste saisi à la main (« + Autre ») rejoint tout seul le catalogue : plus besoin de passer par les autres volets.
     // Le poste créé ainsi reprend le département et le salaire de l'employé ; la classification reste à compléter si besoin.
     if (dep && !departements.some((d) => nom(d) === nom(dep))) await addItem(COL.departements, { nom: dep, responsable: '', description: '' })
@@ -187,6 +205,21 @@ export default function Employes() {
         ] : []} />
       <PageHeader icon={IconeEmployes} sousModule="Collaborateurs & Contrats" titre="Employés & Annuaire" sousTitre="Fiches des employés, postes, départements et contacts."
         action={<BoutonBande anime icone={Plus} onClick={() => setModal({ data: empty(), id: null })}>Ajouter un employé</BoutonBande>} />
+      {peutSupprimer && sansId.length > 0 && (
+        <div className="ed-entree relative overflow-hidden rounded-[1.5rem] border border-white/70 p-4 shadow-[0_18px_36px_-24px_rgba(26,26,26,0.5),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-1px_0_rgba(255,255,255,0.35)] backdrop-blur-2xl"
+          style={{ background: 'linear-gradient(140deg, rgba(251,191,36,0.16) 0%, rgba(255,255,255,0.55) 55%, rgba(255,255,255,0.7) 100%)' }}>
+          <span aria-hidden="true" className="pointer-events-none absolute -left-8 -top-10 h-32 w-32 rounded-full bg-amber-400 opacity-25 blur-3xl" />
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/50 to-transparent" />
+          <div className="relative flex flex-wrap items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white shadow-[0_8px_16px_-8px_rgba(217,119,6,0.8),inset_0_1px_0_rgba(255,255,255,0.5)]" style={{ background: 'linear-gradient(135deg,#f59e0b,#d97706)' }} aria-hidden="true"><Hash size={20} /></span>
+            <div className="min-w-0 flex-1 basis-44 leading-tight">
+              <p className="text-sm font-extrabold text-gray-900">{sansId.length} employé{sansId.length > 1 ? 's' : ''} sans identifiant</p>
+              <p className="mt-0.5 text-xs text-gray-500">Numérotation par ordre alphabétique : EMP, SEC ou DIR selon la fonction.</p>
+            </div>
+            <Button onClick={attribuer} disabled={attribution} className="w-full sm:w-auto" style={{ backgroundColor: '#0284c7' }}><Hash size={16} /> {attribution ? 'Attribution en cours…' : 'Attribuer les identifiants'}</Button>
+          </div>
+        </div>
+      )}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrer par localité">
           <button type="button" onClick={() => { setFiltreLoc(''); setTexteLoc('') }} data-actif={!filtreLoc} aria-pressed={!filtreLoc} className="puce-verre inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold uppercase tracking-wide" style={{ '--puce': '#0284c7' }}><UserRound size={13} aria-hidden="true" />Toutes ({employes.length})</button>
@@ -210,8 +243,9 @@ export default function Employes() {
         )}
       </div>
       <Card className="p-0">
-        <Table searchBy={['nom', 'prenom', 'matricule']} onRowClick={(r) => setDetailId(r.id)}
+        <Table searchBy={['matricule', 'nom', 'prenom']} searchPlaceholder="Rechercher par nom ou identifiant (ex. DIR-001)…" onRowClick={(r) => setDetailId(r.id)}
           columns={[
+            { key: 'matricule', label: <Tete icone={Hash}>Identifiant</Tete>, render: (r) => r.matricule ? <span className="rounded-md bg-gray-100 px-2 py-0.5 font-mono text-xs font-bold text-gray-700">{r.matricule}</span> : <span className="text-xs text-gray-400">À attribuer</span> },
             { key: 'nom', label: <Tete icone={UserRound}>Nom</Tete>, render: (r) => {
               const v = visuelEmploye(r)
               return (
@@ -253,6 +287,9 @@ export default function Employes() {
               : <ChampAutocomplete accent="sky" className="input-base" autoFocus value={modal.data.nom} onChange={(v) => setModal((m) => ({ ...m, data: { ...m.data, nom: v, ...(m.data.userId && v !== m.data.nom ? { userId: '', userLogin: '' } : {}) } }))}
                   suggestions={personnesPlateforme} getLabel={(u) => u.nom || u.login} onSelect={choisirPersonne} maxSuggestions={10}
                   placeholder="Nom et prénom" emptyLabel="Aucune personne correspondante : votre saisie sera utilisée." />}
+          </Champ>
+          <Champ label="Identifiant" icone={Hash} aide={modal.data.matricule ? "Attribué une fois pour toutes : il ne change plus." : "Généré automatiquement d'après le poste choisi (EMP, SEC ou DIR)."}>
+            <input readOnly tabIndex={-1} value={modal.data.matricule || prochainMatricule(modal.data, employes, comptes)} aria-label="Identifiant de l'employé" className="input-base cursor-default select-all font-mono font-bold tracking-wide text-gray-600" />
           </Champ>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">

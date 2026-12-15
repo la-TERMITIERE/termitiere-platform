@@ -8,7 +8,7 @@ import { notify } from '../../core/notify'
 import { notifierBeneficiaire } from './notifications'
 import { genId } from '../../utils/formatters'
 import { SECTEURS } from './data'
-import { budgetRestantSecteur, budgetSecteur, depensesEntrepriseSecteurMois, totalDepenses, statutBudget, libelleSecteurSite } from './logic'
+import { budgetSecteur, depensesEntrepriseSecteurMois, totalDepenses, statutBudget, libelleSecteurSite } from './logic'
 import { FULL_ACCESS_ROLES } from '../../core/roles'
 
 // Il n'y a pas de budget par secteur : tout passe par le Siège (Caisse courante). Une dépense rattachée à un secteur est donc
@@ -21,28 +21,12 @@ export const financementSiege = (d) => {
   return 'caisse_commune'
 }
 
-// Raison pour laquelle une dépense devient une demande d'autorisation, ou null si aucune.
-// Une dépense « payée depuis la Caisse courante » (cf. financePar) consomme le budget de
-// la Caisse courante, pas celui de son secteur d'origine (cf. depensesEntrepriseSecteurMois,
-// qui l'exclut du secteur et l'attribue à `divers`) — c'est donc SON budget restant qu'il
-// faut vérifier ici, pas celui du secteur affiché sur la dépense.
-// CIRCUIT PAU RETIRÉ (décembre 2026, demande de la direction) : plus aucune dépense ne part en demande d'autorisation,
-// toutes sont décaissées et comptées directement. Les alertes de budget (80 % / dépassé) restent envoyées. Pour rétablir
-// le circuit, mettre CIRCUIT_AUTORISATION à true.
-const CIRCUIT_AUTORISATION = false
-export function raisonAutorisation(d, { budgets, depenses }) {
-  if (!CIRCUIT_AUTORISATION) return null
-  const montant = Number(d.montant) || 0
-  if (d.imprevue) return 'dépense imprévue'
-  const estCaisseCommune = financementSiege(d) === 'caisse_commune'
-  const restant = budgetRestantSecteur(budgets, depenses, estCaisseCommune ? 'divers' : d.secteurId, d.date, estCaisseCommune ? null : d.site)
-  if (restant !== null && montant > restant) return `dépasse le budget restant ${estCaisseCommune ? 'de la Caisse courante' : 'du secteur'} (${restant.toLocaleString('fr-FR')} FCFA)`
-  return null
-}
+// PLUS DE CIRCUIT DE VALIDATION (décembre 2026, demande de la direction) : plus aucune dépense ne part en demande d'autorisation,
+// toutes sont décaissées et comptées directement. Les alertes de budget (80 % / dépassé) restent envoyées.
 
 // Notifie les rôles financiers si le secteur — ou la Caisse courante si la dépense est
-// marquée `financePar: 'caisse_commune'` (cf. raisonAutorisation ci-dessus, même logique)
-// — atteint 80%+ de son budget mensuel.
+// marquée `financePar: 'caisse_commune'` (une dépense payée depuis la Caisse courante consomme le budget de la Caisse courante,
+// pas celui de son secteur d'origine) — atteint 80%+ de son budget mensuel.
 async function alerterSiDepassement(d, secteur, { user, budgets, depenses, seuils }) {
   const [annee, mois] = (d.date || '').split('-').map(Number)
   if (!annee || !mois) return
@@ -64,9 +48,7 @@ async function alerterSiDepassement(d, secteur, { user, budgets, depenses, seuil
   })
 }
 
-// Crée une nouvelle dépense en appliquant le circuit d'autorisation : imprévue, ou
-// montant > budget restant du secteur → demande envoyée au PAU (statut « en attente »)
-// ; sinon → décaissée immédiatement. Retourne { statutInitial }.
+// Crée une nouvelle dépense : décaissée immédiatement. Retourne { statutInitial: 'decaissee' }.
 export async function soumettreNouvelleDepense(d, { user, budgets, depenses, seuils }) {
   // Garde-fou commun à toutes les saisies : aucune dépense n'est enregistrée sans son secteur (et sa salle ou son site quand le secteur en a).
   if (!d.secteurId || !SECTEURS.some((s) => s.id === d.secteurId)) throw new Error('Secteur requis : choisissez le secteur que la dépense concerne')
@@ -77,8 +59,7 @@ export async function soumettreNouvelleDepense(d, { user, budgets, depenses, seu
   const libelle = libelleSecteurSite(secteur, d)
   const id = genId()
   const montant = Number(d.montant) || 0
-  const raison = raisonAutorisation(d, { budgets, depenses })
-  const statutInitial = raison ? 'en_attente' : 'decaissee'
+  const statutInitial = 'decaissee'
   // `origineSaisie` : marque toute dépense créée via ce circuit partagé comme
   // « effectuée dans E-DÉPENSES » — sert uniquement au secteur MAXI BAT, dont les
   // dépenses ne doivent apparaître dans E-DÉPENSES QUE si elles y ont été saisies
@@ -87,37 +68,16 @@ export async function soumettreNouvelleDepense(d, { user, budgets, depenses, seu
   // chaque écran E-DÉPENSES).
   const depenseFinale = { ...d, financePar: financementSiege(d), id, montant, statut: statutInitial, origineSaisie: 'e_depenses', enregistrePar: user?.nom || '—', enregistreParUid: user?.uid || null, createdAt: Date.now() }
   await setItem('depense_depenses', id, depenseFinale)
-  await audit('depense', 'DEPENSE_CREATE', `${libelle} : ${montant.toLocaleString('fr-FR')} FCFA${raison ? ` (${raison} → demande PAU)` : ''}`, { secteurId: d.secteurId, site: d.site || null, categorie: d.categorie, montant, imprevue: !!d.imprevue, raisonAutorisation: raison })
-  if (statutInitial === 'en_attente') {
-    // Demande d'autorisation → alerte le PAU (et le super admin) dans sa cloche + push.
-    await notify({
-      type: 'warning',
-      title: `💰 Demande de décaissement : ${libelle}`,
-      body: `${montant.toLocaleString('fr-FR')} FCFA · ${d.categorie}${d.description ? ` : ${d.description}` : ''} · ${raison}. À valider ou à refuser.`,
-      module: 'depense', forRoles: ['pau', 'ge', 'df', 'info', 'directeur', 'super_admin'], excludeUid: user?.uid, link: '/depense/demandes'
-    })
-    // Confirme aussi à la personne qui a saisi la dépense que sa demande est bien
-    // partie en autorisation, sans quoi elle n'apprend son sort qu'à la décision du PAU.
-    if (user?.uid) {
-      await notify({
-        type: 'info',
-        title: '⏳ Dépense envoyée en demande d\'autorisation',
-        body: `${montant.toLocaleString('fr-FR')} FCFA · ${libelle} : ${raison}. En attente de la décision du PAU, de la GE, de l'Info ou de la direction.`,
-        module: 'depense', forUsers: [user.uid], link: '/depense/demandes'
-      })
-    }
-  } else {
-    await notifierBeneficiaire(depenseFinale, libelle)
-    // Toute dépense effectivement décaissée (pas une simple demande en attente) doit
-    // remonter à l'administration, quel que soit son montant.
-    await notify({
-      type: 'info',
-      title: `💸 Dépense effectuée : ${libelle}`,
-      body: `${montant.toLocaleString('fr-FR')} FCFA · ${d.categorie}${d.description ? ` : ${d.description}` : ''} · par ${user?.nom || user?.login || '—'}.`,
-      module: 'depense', forRoles: FULL_ACCESS_ROLES, emailRoles: ['pau', 'ge', 'df'], excludeUid: user?.uid,
-      link: '/depense/liste', state: { openDepenseId: id }
-    }).catch(() => {})
-  }
+  await audit('depense', 'DEPENSE_CREATE', `${libelle} : ${montant.toLocaleString('fr-FR')} FCFA`, { secteurId: d.secteurId, site: d.site || null, categorie: d.categorie, montant, imprevue: !!d.imprevue })
+  await notifierBeneficiaire(depenseFinale, libelle)
+  // Toute dépense décaissée remonte à l'administration, quel que soit son montant.
+  await notify({
+    type: 'info',
+    title: `💸 Dépense effectuée : ${libelle}`,
+    body: `${montant.toLocaleString('fr-FR')} FCFA · ${d.categorie}${d.description ? ` : ${d.description}` : ''} · par ${user?.nom || user?.login || '—'}.`,
+    module: 'depense', forRoles: FULL_ACCESS_ROLES, emailRoles: ['pau', 'ge', 'df'], excludeUid: user?.uid,
+    link: '/depense/liste', state: { openDepenseId: id }
+  }).catch(() => {})
   await alerterSiDepassement(depenseFinale, secteur, { user, budgets, depenses, seuils })
   return { statutInitial }
 }

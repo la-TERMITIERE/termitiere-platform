@@ -36,10 +36,10 @@ const ESSENTIELS = {
   evenementiel: ['/evenementiel/production'],
   foncier: ['/foncier/dossiers'],
   // RH : l'équipe, le pointage du jour et la paie sont les gestes de tous les jours ; le reste est dans Plus.
-  rh: ['/rh/employes', '/rh/presences', '/rh/paie'],
+  rh: ['/rh/employes', '/rh/paie'],
   projet: ['/projet/projets'],
   garderie: ['/garderie/presences'],
-  depense: ['/depense/liste', '/depense/recettes-depenses', '/depense/demandes'],
+  depense: ['/depense/liste', '/depense/recettes-depenses', '/depense/sommes-recues'],
   // Le check-in des séances est l'action la plus répétée dans une journée de
   // salle — abonnements et facturation restent accessibles via Plus.
   gym: ['/gym/seances'],

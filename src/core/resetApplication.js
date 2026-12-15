@@ -11,7 +11,7 @@ import { getAll, removeItem } from './db'
 export const COLLECTIONS_A_REINITIALISER = [
   // ── Cœur de la plateforme ──────────────────────────────────────────────
   'users', 'users_secret', 'notifications', 'notif_prefs', 'push_subs',
-  'audit_global', 'sector_besoins', 'vues_volets',
+  'audit_global', 'sector_besoins', 'vues_volets', 'promotions',
   // ── E-DÉPENSES ──────────────────────────────────────────────────────────
   'depense_depenses', 'depense_depenses_supprimees', 'depense_budgets', 'depense_banque', 'depense_params',
   'depense_revenus_manuels', 'depense_pau_remboursements',

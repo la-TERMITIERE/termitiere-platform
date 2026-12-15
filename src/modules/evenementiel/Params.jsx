@@ -18,8 +18,10 @@ import { exportRapportExcel } from '../../utils/excelReport'
 import { formatMoney, formatDateShort, todayStr } from '../../utils/formatters'
 import { MATIERES } from './data'
 import { rendementBrique, coutMatiereBrique } from './logic'
+import { ParamsAvecPromotions } from '../../shared/promotions/PromotionsParams'
+import { cleCategorie, cleArticle } from '../../shared/promotions/promotions'
 
-export default function Params() {
+function ReglagesParams() {
   const { role } = useAuth()
   const { briques, recettes, saveRecettes, saveBrique, prixSacCiment, saveMarge } = useBriqueterieStore()
   const { data: inventaires } = useCollection('evenementiel_inventaires')
@@ -258,4 +260,11 @@ export default function Params() {
       </Modal>
     </div>
   )
+}
+
+// Paramètres : l'écran de réglages d'origine, plus l'onglet Promotions (réservé à l'administration).
+export default function Params() {
+  const briques = useBriqueterieStore((s) => s.briques)
+  const cibles = [{ groupe: 'Briques', options: briques.map((b) => ({ cle: cleArticle(b.id), label: b.nom })) }].filter((g) => g.options.length)
+  return <ParamsAvecPromotions secteur="evenementiel" couleur="#475569" cibles={cibles}><ReglagesParams /></ParamsAvecPromotions>
 }
