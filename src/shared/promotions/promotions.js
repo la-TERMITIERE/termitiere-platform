@@ -55,7 +55,9 @@ export function libelleReduction(p) {
 }
 
 // Vrai quand la promotion concerne l'article décrit par { cles: ['cat:simple'], prix: 1000 }.
-export function cible(p, { cles = [], prix } = {}) {
+export function cible(p, { cles = [], prix, portee } = {}) {
+  // Portée : une promotion réservée aux « seances » ou aux « abonnements » ne touche pas l'autre type (sans portée = les deux).
+  if (p?.portee && p.portee !== 'tous' && portee && p.portee !== portee) return false
   if (p?.tout) return true
   if ((p?.cibles || []).some((c) => cles.includes(c))) return true
   const prixNormal = Number(prix)

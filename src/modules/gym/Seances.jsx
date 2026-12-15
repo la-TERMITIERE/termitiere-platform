@@ -33,7 +33,7 @@ import { dossierClient, dossierTermine } from './purgeClient'
 import QrCarnetModal from './QrCarnetModal'
 import { useSite, matchSite } from './site/useSite'
 import { SexeBoutons, SexeFiltre, SexeBadge } from './SexeUI'
-import { usePromotions, PrixPromo } from '../../shared/promotions/PromotionsUI'
+import { usePromotions, ChoixPromo } from '../../shared/promotions/PromotionsUI'
 import { appliquerPromo, cleCategorie, traceDePromo } from '../../shared/promotions/promotions'
 
 const COULEUR = '#E8850F'
@@ -86,8 +86,9 @@ export default function Seances() {
   const params = useGymParams(site)
   const tarifs = { simple: params.tarifSeanceSimple, vip: params.tarifSeanceVip }
   // Promotion en cours sur une catégorie de séance : { prixNormal, prix, reduction, promo } (sans promotion, prix = tarif normal).
-  const { enCours: promos } = usePromotions('gym')
-  const prixSeance = (cat) => appliquerPromo(promos, { cles: [cleCategorie(cat)], prix: tarifs[cat] })
+  // `sans` = l'agent a décidé de ne pas appliquer la promotion; `date` = jour de la séance (une promotion a ses dates).
+  const { toutes: promos } = usePromotions('gym')
+  const prixSeance = (cat, date, sans = false) => appliquerPromo(sans ? [] : promos, { cles: [cleCategorie(cat)], prix: tarifs[cat], portee: 'seances' }, date || todayStr())
 
   const [modal, setModal] = useState(null)
   const [filtreSexe, setFiltreSexe] = useState('')
@@ -126,8 +127,8 @@ export default function Seances() {
   const [filtreDebut, setFiltreDebut] = useState('')
   const [filtreFin, setFiltreFin] = useState('')
 
-  const vide = () => ({ id: null, date: todayStr(), clientNom: '', telephone: '', sexe: '', categorie: CATEGORIES_SEANCE[0].id, montant: String(prixSeance(CATEGORIES_SEANCE[0].id).prix || ''), notes: '', imprimer: true, partenaire: false, partenaireStructure: '', modePaiement: 'especes', categorieNom: '', motifPrix: '' })
-  const remplir = (s) => ({ id: s.id, date: s.date, clientNom: s.clientNom, sexe: sexeDe(s, idxSexe), telephone: '', categorie: estCategoriePerso(s.categorie) ? 'perso' : s.categorie, categorieNom: nomCategoriePerso(s.categorie), motifPrix: s.motifPrix || '', modePaiement: s.modePaiement || 'especes', montant: String(s.montant), notes: s.notes || '', partenaire: !!s.partenaire, partenaireStructure: s.partenaireStructure || '' })
+  const vide = () => ({ id: null, sansPromo: false, date: todayStr(), clientNom: '', telephone: '', sexe: '', categorie: CATEGORIES_SEANCE[0].id, montant: String(prixSeance(CATEGORIES_SEANCE[0].id).prix || ''), notes: '', imprimer: true, partenaire: false, partenaireStructure: '', modePaiement: 'especes', categorieNom: '', motifPrix: '' })
+  const remplir = (s) => ({ id: s.id, sansPromo: !s.prixNormal, date: s.date, clientNom: s.clientNom, sexe: sexeDe(s, idxSexe), telephone: '', categorie: estCategoriePerso(s.categorie) ? 'perso' : s.categorie, categorieNom: nomCategoriePerso(s.categorie), motifPrix: s.motifPrix || '', modePaiement: s.modePaiement || 'especes', montant: String(s.montant), notes: s.notes || '', partenaire: !!s.partenaire, partenaireStructure: s.partenaireStructure || '' })
 
   const toutes = useMemo(() => [...seances].sort((a, b) => (a.date < b.date ? 1 : -1)), [seances])
   // Période d'abord ; le tri par sexe s'applique ensuite (`liste`). `listePeriode`
@@ -199,8 +200,11 @@ export default function Seances() {
     const personnalise = modal.categorie === 'perso'
     if (personnalise && !(modal.categorieNom || '').trim()) return toast.error('Indiquez le nom et le motif du montant (étudiant, négocié, offre…)')
     const d0 = personnalise ? { ...modal, categorie: `${PERSO_PREFIXE}${modal.categorieNom.trim()}`, motifPrix: modal.categorieNom.trim() } : modal
-    const rpSeance = !modal.id && !personnalise ? prixSeance(modal.categorie) : null
-    const d = rpSeance?.promo ? { ...d0, montant: String(rpSeance.prix) } : d0
+    const rpSeance = !personnalise ? prixSeance(modal.categorie, modal.date, modal.sansPromo) : null
+    const d = !modal.id && rpSeance?.promo ? { ...d0, montant: String(rpSeance.prix) } : d0
+    // Réduction gardée sur la séance seulement si le montant est bien celui de la promotion; à la correction, une mention devenue fausse est retirée.
+    const traceSeance = rpSeance?.promo && Number(d.montant) === rpSeance.prix ? traceDePromo(rpSeance) : {}
+    const traceMajSeance = Object.keys(traceSeance).length ? traceSeance : { promoId: null, promoNom: null, prixNormal: null, reduction: null }
     const modePaiement = d.modePaiement || 'especes'
     if (!d.clientNom.trim()) return toast.error('Nom du client requis')
     if (!d.id && !d.sexe) return toast.error('Précisez le sexe du client (Femme ou Homme)')
@@ -215,7 +219,7 @@ export default function Seances() {
       if (d.id) {
         const { coachId, coachNom } = coachDuJour(d.date)
         await updateItem('gym_seances', d.id, {
-          date: d.date, clientNom, categorie: d.categorie, montant: Number(d.montant), notes: d.notes.trim(), coachId, coachNom, modePaiement,
+          date: d.date, clientNom, categorie: d.categorie, montant: Number(d.montant), notes: d.notes.trim(), coachId, coachNom, modePaiement, ...traceMajSeance,
           ...(personnalise ? { motifPrix: d.motifPrix.trim() } : {}),
           ...(d.sexe ? { sexe: d.sexe } : {})
         })
@@ -227,7 +231,7 @@ export default function Seances() {
         if (factureLiee) {
           await updateItem('gym_factures', factureLiee.id, {
             date: d.date, clientNom, categorie: d.categorie, modePaiement,
-            description: `Séance ${categorieLabel(d.categorie)}`, montant: Number(d.montant),
+            description: `Séance ${categorieLabel(d.categorie)}`, montant: Number(d.montant), ...traceMajSeance,
             ...(d.sexe ? { sexe: d.sexe } : {})
           })
         }
@@ -273,7 +277,7 @@ export default function Seances() {
       const { coachId, coachNom } = coachDuJour(d.date)
       const id = await addItem('gym_seances', {
         date: d.date, clientNom, ...(client?.id ? { clientId: client.id } : {}), sexe: d.sexe, categorie: d.categorie, montant: Number(d.montant), modePaiement, notes: d.notes.trim(), site, coachId, coachNom,
-        ...traceDePromo(rpSeance),
+        ...traceSeance,
         ...(personnalise ? { motifPrix: d.motifPrix.trim() } : {}),
         partenaire: estPartenaire, partenaireStructure, regleParPartenaire: false,
         enregistrePar: user?.nom || user?.login || '—', enregistreParUid: user?.uid || null, createdAt: Date.now()
@@ -299,7 +303,7 @@ export default function Seances() {
         try {
           const facture = await genererFactureGym({
             sourceType: 'seance', sourceId: id, clientNom, clientId: client?.id, clientTelephone: telephone,
-            categorie: d.categorie, description: `Séance ${categorieLabel(d.categorie)}`, montant: d.montant, promo: traceDePromo(rpSeance),
+            categorie: d.categorie, description: `Séance ${categorieLabel(d.categorie)}`, montant: d.montant, promo: traceSeance,
             user, site, date: d.date, sexe: d.sexe, imprime: d.imprimer, modePaiement
           })
           // Montant libre : la direction est prévenue, avec le motif donné par l'agent.
@@ -562,7 +566,7 @@ Sa facture (${liees.map((f) => f.numero).join(', ')}) sera supprimée aussi : le
                       const tarif = tarifs[c.id]
                       return (
                         <button key={c.id} type="button" aria-pressed={actif} onClick={() => {
-                          setModal((f) => ({ ...f, categorie: c.id, montant: c.id === 'perso' ? '' : (tarif != null ? String(prixSeance(c.id).prix) : f.montant) }))
+                          setModal((f) => ({ ...f, categorie: c.id, montant: c.id === 'perso' ? '' : (tarif != null ? String(prixSeance(c.id, f.date, f.sansPromo).prix) : f.montant) }))
                         }}
                           className={`group relative flex flex-col items-center gap-1 overflow-hidden rounded-2xl border px-2 py-2.5 text-xs font-extrabold backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 active:scale-95 ${actif ? 'border-white/60 text-white shadow-[0_12px_22px_-10px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.5)]' : 'border-white/70 bg-white/70 text-gray-600'}`}
                           style={actif ? { background: `linear-gradient(135deg, ${coul}, ${coul}cc)`, animation: 'se-pop 0.3s ease-out' } : undefined}>
@@ -601,7 +605,7 @@ Sa facture (${liees.map((f) => f.numero).join(', ')}) sera supprimée aussi : le
 
               <div style={entree(5)}>
                 <FormGroup label={<Etiq icone={CalendarDays} couleur="#f59e0b">Date</Etiq>} className="!mb-0">
-                  <Input type="date" value={modal.date} onChange={(e) => setModal((f) => ({ ...f, date: e.target.value }))} />
+                  <Input type="date" value={modal.date} onChange={(e) => { const v = e.target.value; setModal((f) => ({ ...f, date: v, ...(!f.id && f.categorie !== 'perso' && tarifs[f.categorie] != null ? { montant: String(prixSeance(f.categorie, v, f.sansPromo).prix) } : {}) })) }} />
                 </FormGroup>
               </div>
               <div style={entree(6)}>
@@ -618,7 +622,12 @@ Sa facture (${liees.map((f) => f.numero).join(', ')}) sera supprimée aussi : le
                     </div>
                   )}
                 </FormGroup>
-                {!modal.id && modal.categorie !== 'perso' && prixSeance(modal.categorie).promo && <div className="mt-1.5"><PrixPromo resultat={prixSeance(modal.categorie)} align="start" /></div>}
+                {modal.categorie !== 'perso' && (
+                  <div className="mt-1.5">
+                    <ChoixPromo couleur="#E8850F" resultat={prixSeance(modal.categorie, modal.date)} applique={!modal.sansPromo}
+                      onChange={() => setModal((f) => ({ ...f, sansPromo: !f.sansPromo, montant: String(prixSeance(f.categorie, f.date, !f.sansPromo).prix) }))} />
+                  </div>
+                )}
               </div>
 
               <div className="col-span-2" style={entree(6.5)}>
