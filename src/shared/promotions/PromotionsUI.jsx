@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { BadgePercent, CalendarClock } from 'lucide-react'
 import { useCollection } from '../../hooks/useFirestore'
 import { formatMoney, formatDateShort } from '../../utils/formatters'
-import { COLLECTION_PROMOTIONS, estEnCours, libelleReduction } from './promotions'
+import { COLLECTION_PROMOTIONS, estEnCours, libelleReduction, resultatDeTrace } from './promotions'
 
 // Promotions d'un secteur : toutes, et celles qui sont en cours aujourd'hui.
 export function usePromotions(secteur) {
@@ -59,4 +59,10 @@ export function PrixPromo({ resultat, align = 'end', className = '' }) {
       </span>
     </span>
   )
+}
+
+// Cellule de prix d'une ligne de facture : prix normal barré puis prix payé si la ligne a une réduction, sinon le prix seul.
+export function CellulePrix({ ligne, prix, align = 'end' }) {
+  const r = resultatDeTrace(ligne, prix)
+  return r ? <PrixPromo resultat={r} align={align} /> : <span className="tabular-nums">{formatMoney(prix || 0)}</span>
 }

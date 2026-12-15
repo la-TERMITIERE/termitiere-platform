@@ -25,6 +25,11 @@ import { useCollection } from '../../hooks/useFirestore'
 import { useAuth } from '../../hooks/useAuth'
 import { isFullAccessRole, canExportExcel, canViewFinance, agirCommeAgent } from '../../core/roles'
 import { useBriqueterieStore } from './store/referentielStore'
+import { usePromotions, CellulePrix } from '../../shared/promotions/PromotionsUI'
+import { appliquerPromo, cleArticle, traceDeSource, traceDePromo, resultatDeTrace } from '../../shared/promotions/promotions'
+
+// Ligne sans la mention de promotion (les valeurs absentes ne sont pas enregistrées).
+const sansPromo = ({ promoId: _a, promoNom: _b, prixNormal: _c, reduction: _d, ...reste }) => reste
 import { addItem, updateItem, removeItem } from '../../core/db'
 import { audit } from '../../core/audit'
 import { toast } from '../../core/notifications'
@@ -53,6 +58,7 @@ export default function Factures() {
   const { data: ventes } = useCollection('evenementiel_ventes')
   const { data: demandes } = useCollection('evenementiel_demandes')
   const briques = useBriqueterieStore((s) => s.briques)
+  const { enCours: promos } = usePromotions('evenementiel')
 
   // Ventes approuvées (sortie certifiée) pas encore facturées : proposées à la facturation.
   const ventesAFacturer = useMemo(
@@ -157,7 +163,7 @@ export default function Factures() {
         client: { nom: v.clientNom || cli?.nom || '', tel: cli?.telephone || cli?.tel || '', email: cli?.email || '', adresse: cli?.adresse || '' },
         lignes: (v.lignes || []).map((l) => ({
           articleId: l.briqueId, article: l.briqueNom,
-          qte: l.qte, prixUnit: l.prixUnitaire, total: (parseInt(l.qte) || 0) * (parseFloat(l.prixUnitaire) || 0)
+          qte: l.qte, prixUnit: l.prixUnitaire, total: (parseInt(l.qte) || 0) * (parseFloat(l.prixUnitaire) || 0), ...traceDeSource(l)
         }))
       }
     }))
@@ -167,13 +173,19 @@ export default function Factures() {
     setModal((m) => {
       const lignes = [...m.facture.lignes]
       lignes[i] = { ...lignes[i], ...patch }
+      // Un prix corrigé à la main n'est plus celui de la promotion : on retire la mention.
+      const l0 = lignes[i]
+      if (l0.prixNormal && Number(l0.prixUnit) !== l0.prixNormal - l0.reduction) lignes[i] = sansPromo(l0)
       lignes[i].total = (parseInt(lignes[i].qte) || 0) * (parseFloat(lignes[i].prixUnit) || 0)
       return { ...m, facture: { ...m.facture, lignes } }
     })
   }
   function pickArticle(i, id) {
     const b = briques.find((x) => x.id === id)
-    setLigne(i, { articleId: id, article: b?.nom || '', prixUnit: b?.tarifVente || 0 })
+    const rp = appliquerPromo(promos, { cles: b ? [cleArticle(b.id)] : [], prix: b?.tarifVente })
+    // La mention de l'ancienne promotion est retirée avant d'appliquer celle de ce nouvel article.
+    setModal((m) => { const lignes = [...m.facture.lignes]; lignes[i] = sansPromo(lignes[i]); return { ...m, facture: { ...m.facture, lignes } } })
+    setLigne(i, { articleId: id, article: b?.nom || '', prixUnit: rp.prix, ...traceDePromo(rp) })
   }
   function addLigne() {
     setModal((m) => ({ ...m, facture: { ...m.facture, lignes: [...m.facture.lignes, { articleId: '', article: '', qte: 100, prixUnit: 0, total: 0 }] } }))
@@ -370,7 +382,7 @@ export default function Factures() {
               colonnes={[
                 { label: 'Article', render: (l) => l.article || '—' },
                 { label: 'Quantité', align: 'center', render: (l) => formatNumber(l.qte) },
-                { label: 'Prix unitaire', align: 'right', render: (l) => formatMoney(l.prixUnit || 0) },
+                { label: 'Prix unitaire', align: 'right', render: (l) => <CellulePrix ligne={l} prix={l.prixUnit} /> },
                 { label: 'Total', align: 'right', render: (l) => formatMoney(l.total || 0) }
               ]}
               lignes={detail.lignes || []}
@@ -431,7 +443,7 @@ export default function Factures() {
                         <tr key={i}>
                           <td className="px-2 py-1.5 font-medium">{l.article}</td>
                           <td className="px-2 py-1.5 text-center">{l.qte}</td>
-                          <td className="px-2 py-1.5 text-right">{formatMoney(l.prixUnit)}</td>
+                          <td className="px-2 py-1.5 text-right"><CellulePrix ligne={l} prix={l.prixUnit} /></td>
                           <td className="px-2 py-1.5 text-right font-semibold">{formatMoney(l.total)}</td>
                         </tr>
                       ))}
@@ -484,7 +496,7 @@ export default function Factures() {
                             )}
                           </td>
                           <td className="px-2 py-1.5"><Input type="number" min="1" className="w-20" value={l.qte} onChange={(e) => setLigne(i, { qte: e.target.value })} /></td>
-                          <td className="px-2 py-1.5"><Input type="number" min="0" className="w-28" value={l.prixUnit} onChange={(e) => setLigne(i, { prixUnit: e.target.value })} /></td>
+                          <td className="px-2 py-1.5"><Input type="number" min="0" className="w-28" value={l.prixUnit} onChange={(e) => setLigne(i, { prixUnit: e.target.value })} />{resultatDeTrace(l, l.prixUnit) && <div className="mt-1"><CellulePrix ligne={l} prix={l.prixUnit} align="start" /></div>}</td>
                           <td className="px-2 py-1.5 text-right font-semibold">{formatMoney(l.total)}</td>
                           <td className="px-2 py-1.5"><button onClick={() => removeLigne(i)} className="text-red-500 hover:text-red-700"><Trash2 size={15} /></button></td>
                         </tr>

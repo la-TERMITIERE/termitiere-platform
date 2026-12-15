@@ -36,7 +36,7 @@ function ligneMontant(label, valeur) {
   return label + ' '.repeat(espace) + v
 }
 
-export function imprimerTicketSeance({ numero, date, clientNom, description, montant, enregistrePar, site }) {
+export function imprimerTicketSeance({ numero, date, clientNom, description, montant, enregistrePar, site, prixNormal, reduction, promoNom }) {
   const heure = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   const m = nombre(montant)
 
@@ -52,6 +52,10 @@ export function imprimerTicketSeance({ numero, date, clientNom, description, mon
     colonnes(['Article', 'Qte', 'P.U', 'Tot'], [13, 4, 7, 8], [false, true, true, true]),
     colonnes([description, '1', m, m], [13, 4, 7, 8], [false, true, true, true]),
     ligneSep(),
+    ...(Number(reduction) > 0 && Number(prixNormal) > 0 ? [
+      ligneMontant('Prix normal:', `${nombre(prixNormal)} FCFA`),
+      ligneMontant(`Promo ${String(promoNom || '').slice(0, 14)}:`, `-${nombre(reduction)} FCFA`)
+    ] : []),
     ligneMontant('Sous-Total HT:', `${m} FCFA`),
     ligneMontant('Taxe:', `${nombre(0)} FCFA`),
     `<b>${ligneMontant('TOTAL:', `${m} FCFA`)}</b>`,

@@ -1,5 +1,6 @@
 // MAXI-GYM — Facturation : liste des factures générées (depuis Séances/Abonnements).
 import ChampRecherche, { correspond } from '../../shared/ui/ChampRecherche'
+import { traceDeSource } from '../../shared/promotions/promotions'
 import { useMemo, useState } from 'react'
 import { Receipt, FileDown, FileSpreadsheet, FileText, Pencil, Trash2, Printer, Wallet, Ticket, CreditCard, Check, AlertTriangle, BarChart3 } from 'lucide-react'
 import Card from '../../shared/ui/Card'
@@ -113,7 +114,7 @@ export default function Facturation() {
     generateFacturePDF({
       numero: f.numero, date: f.date,
       client: { nom: f.clientNom, tel: f.clientTelephone || '' },
-      lignes: [{ article: f.description, qte: 1, prixUnit: f.montant, total: f.montant }],
+      lignes: [{ article: f.description, qte: 1, prixUnit: f.montant, total: f.montant, ...traceDeSource(f) }],
       totalHT: f.montant, totalTTC: f.montant
     })
   }
@@ -124,7 +125,9 @@ export default function Facturation() {
     setSaving(true)
     try {
       await updateItem('gym_factures', edit.id, {
-        clientNom: edit.clientNom.trim(), montant: Number(edit.montant), description: edit.description.trim()
+        clientNom: edit.clientNom.trim(), montant: Number(edit.montant), description: edit.description.trim(),
+        // Un montant corrigé à la main n'est plus celui de la promotion : on retire la mention.
+        ...(Number(edit.montant) !== Number(edit.montantInitial) ? { promoId: null, promoNom: null, prixNormal: null, reduction: null } : {})
       })
       await audit('gym', 'FACTURE_MODIFIEE', `${edit.numero} : ${edit.clientNom.trim()} : ${Number(edit.montant).toLocaleString('fr-FR')} FCFA`)
       toast.success('Facture modifiée ✓')
@@ -335,7 +338,9 @@ export default function Facturation() {
             { key: 'sexe', label: 'Sexe', align: 'center', render: (r) => <SexeBadge sexe={sexeDe(r, idxSexe)} /> },
             { key: 'sourceType', label: 'Origine', render: (r) => r.avoir ? <Badge tone="danger">Remboursement</Badge> : r.versement ? <Badge tone="warning">Solde abonnement</Badge> : <Badge tone="info">{r.sourceType === 'abonnement' ? 'Abonnement' : r.sourceType === 'seance' ? 'Séance' : 'Règlement partenaire'}</Badge> },
             { key: 'modePaiement', label: 'Paiement', render: (r) => <Badge tone="neutral">{modePaiementLabel(r.modePaiement)}</Badge> },
-            { key: 'description', label: 'Description', render: (r) => r.description || '—' },
+            { key: 'description', label: 'Description', render: (r) => (r.reduction > 0 && r.prixNormal > 0
+              ? <span>{r.description || '—'}<span className="mt-0.5 block text-[11px] font-semibold text-emerald-700">Promo {r.promoNom} : <span className="text-gray-400 line-through">{formatMoney(r.prixNormal)}</span> -{formatMoney(r.reduction)}</span></span>
+              : (r.description || '—')) },
             { key: 'montant', label: 'Montant', align: 'right', render: (r) => <strong className={Number(r.montant) < 0 ? 'text-red-600' : ''}>{formatMoney(r.montant)}</strong> },
             { key: 'actions', label: '', align: 'right', render: (r) => (
               <div className="flex justify-end gap-1">
@@ -346,7 +351,7 @@ export default function Facturation() {
                 ) : (
                   <button onClick={() => reimprimer(r)} title="Télécharger le PDF" className="rounded p-1.5 text-gray-500 hover:bg-gray-100"><FileDown size={16} /></button>
                 )}
-                <button onClick={() => setEdit({ id: r.id, numero: r.numero, clientNom: r.clientNom, montant: String(r.montant), description: r.description || '' })}
+                <button onClick={() => setEdit({ id: r.id, numero: r.numero, clientNom: r.clientNom, montant: String(r.montant), montantInitial: String(r.montant), description: r.description || '' })}
                   title="Modifier" className="rounded p-1.5 text-gray-500 hover:bg-gray-100"><Pencil size={16} /></button>
                 {peutSupprimer && (
                   <button onClick={() => supprimer(r)} title="Supprimer" className="rounded p-1.5 text-red-500 hover:bg-red-50"><Trash2 size={16} /></button>

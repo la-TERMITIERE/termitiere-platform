@@ -430,7 +430,7 @@ export default function Abonnements() {
       try {
         await genererFactureGym({
           sourceType: 'abonnement', sourceId: id, clientNom, clientId, clientTelephone: telephone,
-          categorie: d.categorie, description: `Abonnement ${categorieLabel(d.categorie)} : jusqu'au ${dateFin}`, montant: total,
+          categorie: d.categorie, description: `Abonnement ${categorieLabel(d.categorie)} : jusqu'au ${dateFin}`, montant: total, promo: traceDePromo(rpAbo),
           user, site, date: d.date, sexe: d.sexe, modePaiement
         })
       } catch (e) {

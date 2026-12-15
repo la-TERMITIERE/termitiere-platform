@@ -5,6 +5,7 @@
 // Les séances « partenaire » sont exclues : elles sont facturées au règlement de la structure. Les ventes annulées
 // (remboursées) aussi.
 import { claimOnce } from '../../core/db'
+import { traceDeSource } from '../../shared/promotions/promotions'
 import { audit } from '../../core/audit'
 import { matchSite } from './site/useSite'
 import { categorieLabel } from './data'
@@ -46,7 +47,7 @@ export async function facturerManquants(items, { clients, site, user, max = 30 }
         numero, date: s.date, sourceType: m.type, sourceId: s.id, site: s.site || site || 'lome',
         clientNom: s.clientNom, ...(s.clientId || client?.id ? { clientId: s.clientId || client.id } : {}), sexe: s.sexe || '',
         clientTelephone: client?.telephone || '', categorie: s.categorie || '', description,
-        montant: m.montant, imprime: false, autoGeneree: true, modePaiement: s.modePaiement || 'especes',
+        ...traceDeSource(s), montant: m.montant, imprime: false, autoGeneree: true, modePaiement: s.modePaiement || 'especes',
         enregistrePar: s.enregistrePar || user?.nom || '—', enregistreParUid: s.enregistreParUid || user?.uid || null
       })
       if (gagne) {

@@ -1,5 +1,6 @@
 // Facturation logistique — émission obligatoire avant demande d'autorisation de sortie.
 import { useMemo, useState } from 'react'
+import { CellulePrix } from '../../shared/promotions/PromotionsUI'
 import BandeauFiltreIds, { useFiltreIds } from '../../shared/ui/FiltreIds'
 import { FileText, FileSpreadsheet, Plus, Trash2, Pencil, Eye, Wallet, AlertTriangle, ShieldCheck } from 'lucide-react'
 import Card from '../../shared/ui/Card'
@@ -459,7 +460,7 @@ export default function Factures() {
                 { label: 'Jours', align: 'center', render: (l) => formatNumber(l.nbJours || 1) },
                 // Colonnes et pied de tableau financiers : masqués à la secrétaire.
                 ...(voitMontants ? [
-                  { label: 'Tarif / jour', align: 'right', render: (l) => formatMoney(l.tarifUnitaire || 0) },
+                  { label: 'Tarif / jour', align: 'right', render: (l) => <CellulePrix ligne={l} prix={l.tarifUnitaire} /> },
                   { label: 'Montant', align: 'right', render: (l) => formatMoney(l.montant || 0) }
                 ] : [])
               ]}

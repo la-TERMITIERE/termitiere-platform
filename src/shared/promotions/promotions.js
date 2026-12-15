@@ -102,3 +102,14 @@ export function validerPromotion(p) {
 
 // Prix saisis à la main (« 1000, 1500 ») : nombres positifs uniques.
 export const lirePrixCibles = (texte) => [...new Set(String(texte || '').split(/[\s,;]+/).map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0))]
+
+// Reprend sur une facture la réduction gardée sur la vente, la séance ou la ligne (ou {} s'il n'y en a pas).
+export const traceDeSource = (x) => (Number(x?.reduction) > 0 && Number(x?.prixNormal) > 0
+  ? { promoId: x.promoId || '', promoNom: x.promoNom || '', prixNormal: Number(x.prixNormal), reduction: Number(x.reduction) }
+  : {})
+
+// Remet une trace en forme { prixNormal, prix, reduction, promo } pour l'affichage, ou null s'il n'y a pas de promotion.
+export function resultatDeTrace(x, prix) {
+  const t = traceDeSource(x)
+  return t.prixNormal ? { prixNormal: t.prixNormal, prix: Number(prix) || 0, reduction: t.reduction, promo: { nom: t.promoNom, type: 'montant', valeur: t.reduction } } : null
+}

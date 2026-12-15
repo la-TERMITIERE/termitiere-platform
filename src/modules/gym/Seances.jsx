@@ -299,7 +299,7 @@ export default function Seances() {
         try {
           const facture = await genererFactureGym({
             sourceType: 'seance', sourceId: id, clientNom, clientId: client?.id, clientTelephone: telephone,
-            categorie: d.categorie, description: `Séance ${categorieLabel(d.categorie)}`, montant: d.montant,
+            categorie: d.categorie, description: `Séance ${categorieLabel(d.categorie)}`, montant: d.montant, promo: traceDePromo(rpSeance),
             user, site, date: d.date, sexe: d.sexe, imprime: d.imprimer, modePaiement
           })
           // Montant libre : la direction est prévenue, avec le motif donné par l'agent.
