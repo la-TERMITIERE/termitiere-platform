@@ -36,9 +36,8 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    # SAMEORIGIN : autorise l'intégration en iframe de l'app MAXI-AGRO embarquée
-    # (/apps/maxi-agro/) servie depuis la même origine que le portail.
-    X-Frame-Options = "SAMEORIGIN"
+    # L'application ne s'intègre dans aucune iframe : on interdit toute mise en cadre (anti-clickjacking).
+    X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     # Ajoutés après l'audit de sécurité du 2026-08-04.

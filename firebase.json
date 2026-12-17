@@ -1,7 +1,7 @@
 {
   "database": {
-    "_comment": "Règles ACTUELLEMENT déployables. Firebase Auth n'étant pas encore activé, les règles strictes (database.rules.json puis database.rules.etage2.json) bloqueraient tous les utilisateurs. Basculer sur database.rules.json une fois l'authentification activée — cf. docs/URGENCE-SECURITE.md.",
-    "rules": "database.rules.json"
+    "_comment": "Règles de sécurité de la base temps réel. database.rules.etage2.json ferme la lecture de users/users_secret aux visiteurs non connectés. Prérequis vérifié le 2026-12-17 : la connexion serveur (netlify/functions/login.js) répond en production. Revenir à database.rules.json seulement en cas de souci de connexion. cf. docs/PLAN-SECURITE.md",
+    "rules": "database.rules.etage2.json"
   },
   "firestore": {
     "rules": "firestore.rules",

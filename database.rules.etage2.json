@@ -1,42 +1,60 @@
-// RÈGLES DE SÉCURITÉ — ÉTAGE 2.
+// RÈGLES ÉTAGE 2 : régénérées le 2026-12-17 à partir de database.rules.json (étage 1 en ligne), pour ne perdre
+// aucun verrou ajouté depuis. Seuls changements : `users` lisible par les comptes connectés seulement,
+// `users_secret` illisible depuis un navigateur (sauf Info). Prérequis vérifié le 2026-12-17 : la connexion
+// serveur (netlify/functions/login.js) répond en production. La connexion de secours du navigateur est retirée
+// du site déployé (src/core/auth.js). À DÉPLOYER seulement après le test décrit dans docs/PLAN-SECURITE.md.
 //
-// ⚠️ NE PAS PUBLIER SANS LA VÉRIFICATION CI-DESSOUS. Cet étage ferme `users` et
-// `users_secret`, dont dépend la connexion de REPLI. Si la connexion serveur ne
-// fonctionne pas, PLUS PERSONNE NE PEUT SE CONNECTER.
+// RÈGLES DE SÉCURITÉ — Realtime Database (ÉTAGE 1, publiable immédiatement).
 //
-// VÉRIFICATION PRÉALABLE OBLIGATOIRE (5 minutes) :
-//   1. Netlify → Site settings → Environment variables : la variable
-//      FIREBASE_SERVICE_ACCOUNT existe et contient le JSON complet du compte de
-//      service (Console Firebase → Paramètres du projet → Comptes de service →
-//      Générer une nouvelle clé privée).
-//   2. Déployer, puis se connecter normalement à l'application.
-//   3. Onglet Réseau du navigateur : la requête POST /.netlify/functions/login
-//      doit répondre 200 avec un `token`.
-//      Si elle répond `not_configured`, la connexion passe encore par le repli :
-//      NE PAS publier cet étage — corriger d'abord la variable.
+// Révision du 2026-08-04 après audit de sécurité. Constat vérifié en conditions
+// réelles : la base était lisible ET inscriptible par N'IMPORTE QUI sur Internet
+// (GET /tp.json -> 200 sur 54 collections dont garderie_enfants, foncier_pieces,
+// users_secret ; PUT à la racine -> 200).
 //
-// ROLLBACK : republier database.rules.json (étage 1), la connexion revient.
+// CE QUE CET ÉTAGE CORRIGE :
+//   1. Racine FERMÉE par défaut. L'ancienne règle "$legacy" accordait la lecture
+//      ET l'écriture PUBLIQUES à tout ce qui n'est pas sous tp/.
+//   2. Le nœud hérité `maxiagro` exige désormais une authentification.
+//   3. ESCALADE DE PRIVILÈGE COLMATÉE : un utilisateur ne peut plus modifier son
+//      propre `role`, `modules`, `actif`, `gerePartenaires` ni son `login`.
+//      (Il pouvait se promouvoir super_admin depuis la console du navigateur.)
+//   4. `users_secret` n'est plus modifiable que par son titulaire ou un admin
+//      (n'importe qui pouvait écraser le mot de passe d'autrui).
+//   5. Journal d'audit en AJOUT SEUL : ni modification ni suppression possible.
 //
-// Cet étage supprime le dernier accès public : hachages de mots de passe,
-// téléphones et annuaire ne sont plus lisibles sans compte.
+// POURQUOI `users` ET `users_secret` RESTENT LISIBLES SANS COMPTE :
+//   La connexion de repli (src/core/auth.js) lit ces deux nœuds AVANT toute
+//   authentification. Les fermer sans avoir vérifié que la connexion serveur
+//   (netlify/functions/login.js + FIREBASE_SERVICE_ACCOUNT) fonctionne
+//   BLOQUERAIT TOUT LE MONDE DEHORS. C'est l'objet de l'étage 2.
+//
+// ÉTAGE 2 : voir database.rules.etage2.json (ferme le dernier accès public).
+//
+// ÉTAPE SUIVANTE (hors règles) : cloisonner les collections métier par rôle et
+// par module — aujourd'hui tout compte authentifié lit/écrit tout.
 {
   "rules": {
     ".read": false,
     ".write": false,
 
+    // Données de l'ancienne app embarquée /apps/maxi-agro/.
+    // Étaient PUBLIQUES en lecture et en écriture. À archiver puis supprimer.
     "maxiagro": {
       ".read": "auth != null",
       ".write": "auth != null"
     },
 
     "tp": {
-      // Annuaire : lisible par un utilisateur authentifié uniquement
-      // (ciblage des notifications, page Utilisateurs).
       "users": {
+        // ÉTAGE 2 : lecture réservée aux comptes connectés. La connexion passe par
+        // netlify/functions/login.js (SDK Admin), qui n'a pas besoin de ces règles.
         ".read": "auth != null",
         ".indexOn": ["login"],
         "$uid": {
           ".write": "auth != null && (auth.uid === $uid || root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/))",
+
+          // Verrous anti-escalade : ces champs ne changent que par un administrateur.
+          // (.validate s'applique même quand le parent autorise l'écriture.)
           "role": {
             ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
           },
@@ -46,7 +64,22 @@
           "actif": {
             ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
           },
+          "modulesRetires": {
+            ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
+          },
+          "voletsRetires": {
+            ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
+          },
+          "droitsModules": {
+            ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
+          },
+          "tachesNiveau": {
+            ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
+          },
           "gerePartenaires": {
+            ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
+          },
+          "accesBilanGlobal": {
             ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
           },
           "agroCategories": {
@@ -58,22 +91,26 @@
           "gymSites": {
             ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
           },
+          // Un login modifiable permettait de détourner l'identité d'un autre
+          // compte (doublon exploité par orderByChild('login') côté serveur).
           "login": {
             ".validate": "root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/) || newData.val() === data.val()"
           }
         }
       },
 
-      // FERMÉ AUX CLIENTS. Seul le SDK Admin (netlify/functions/login.js) y accède
-      // — il ignore les règles. Le changement de mot de passe reste possible sur
-      // son propre nœud.
+      // Hachages PBKDF2 + sels. Lecture ouverte requise par la connexion de repli
+      // — FERMÉE à l'étage 2. Écriture : titulaire ou administrateur uniquement.
       "users_secret": {
+        // ÉTAGE 2 : plus aucune lecture depuis un navigateur, sauf Info (remise à zéro
+        // de l'application, qui doit lister ce nœud). La fonction serveur lit avec le SDK Admin.
+        ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val() === 'info'",
         "$uid": {
-          ".read": false,
           ".write": "auth != null && (auth.uid === $uid || root.child('tp/users').child(auth.uid).child('role').val().matches(/^(pau|ge|df|admin|info)$/))"
         }
       },
 
+      // Journal inviolable : ajout seul, y compris pour un administrateur.
       "audit_global": {
         ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info)$/)",
         "$entryId": {
@@ -81,8 +118,10 @@
         }
       },
 
-      // Index pour les requêtes du carnet de présence MAXI-GYM (cf. étage 1
-      // pour le détail) — les fonctions serveur ignorent ces règles de toute façon.
+      // Index pour les requêtes du carnet de présence MAXI-GYM (recherche du
+      // client par jeton QR public, présences/abonnements par nom de client) —
+      // cf. netlify/functions/gym-carnet*.js, qui utilisent le SDK Admin et
+      // ignorent ces règles de toute façon (jeton = clé d'accès, pas ces règles).
       "gym_clients": {
         ".read": "auth != null",
         ".write": "auth != null",
@@ -99,6 +138,75 @@
         ".indexOn": ["clientNom"]
       },
 
+      // ── DONNÉES SENSIBLES : COMPTABILITÉ & RH ────────────────────────────
+      // Confidentialité : salaires, bulletins, écritures comptables, patrimoine…
+      // Restreints aux rôles finance/direction (ceux qui reçoivent réellement les
+      // modules Comptabilité et RH). L'interface filtre déjà par rôle ; ces règles
+      // ferment aussi l'accès AU NIVEAU DE LA BASE (un agent ne peut plus lire les
+      // salaires via la console). Pour ouvrir un de ces modules à un autre rôle,
+      // ajoute-le au motif ci-dessous.
+      // Motif de rôle : super_admin|pau|ge|df|directeur|rh|admin|info|superviseur
+
+      // Comptabilité
+      "compta_comptes":         { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "compta_ecritures":       { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "compta_immobilisations": { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "compta_patrimoine":      { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "compta_exercices":       { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "compta_tiers":           { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "compta_centres":         { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "compta_modeles":         { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "compta_factures_fournisseurs": { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "compta_params":          { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+
+      // RH — bulletins et salaires = très confidentiels
+      "rh_employes":       { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_departements":   { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_postes":         { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_contrats":       { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_presences":      { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_conges":         { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_bulletins":      { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_autorisations_salaire": { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|assistant_pau|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|assistant_pau|superviseur)$/)" },
+      "rh_primes": { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_types_primes": { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_dotations": { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_avances": { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|assistant_pau|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|assistant_pau|superviseur)$/)" },
+      "rh_recrutements":   { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_candidatures":   { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_formations":     { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_evaluations":    { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_competences":    { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_missions":       { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_taches":         { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_reconnaissances":{ ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_onboarding":     { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_documents":      { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_config":         { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+      "rh_bareme_missions":{ ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|ge|df|directeur|rh|admin|info|superviseur)$/)" },
+
+      // Trésorerie : lue par toute la direction (la Comptabilité en dépend), modifiée
+      // seulement par les rôles qui voient les comptes bancaires (BANQUE_ROLES + super_admin).
+      "treso_comptes":     { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|info)$/)" },
+      "treso_mouvements":  { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|info)$/)" },
+      "treso_virements":   { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|info)$/)" },
+      "treso_creances":    { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|info)$/)" },
+      "treso_reglements":  { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|info)$/)" },
+      "treso_releves":     { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|info)$/)" },
+      "treso_params":      { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|directeur|rh|admin|info|superviseur)$/)", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|info)$/)" },
+
+      // Annonces de la RH : lues par tout compte connecté, publiées seulement par la RH et l'administration (accès total).
+      // Les lectures (« qui a lu quoi ») et les fichiers joints suivent la règle générale ci-dessous.
+      "annonces": { ".read": "auth != null", ".write": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(super_admin|pau|assistant_pau|ge|df|directeur|rh|admin|info)$/)" },
+
+      // Demandes d'accès (création de compte en libre-service) : lues par la RH et Info seulement.
+      // AUCUNE écriture depuis un navigateur : tout passe par netlify/functions/acces.js (SDK Admin, qui ignore ces règles).
+      // Le mot de passe haché de la demande et le compteur anti-abus ne sont lisibles par personne.
+      "demandes_acces":        { ".read": "auth != null && root.child('tp/users').child(auth.uid).child('role').val().matches(/^(rh|info)$/)", ".write": false, ".indexOn": ["login"] },
+      "demandes_acces_secret": { ".read": false, ".write": false },
+      "demandes_acces_limite": { ".read": false, ".write": false },
+
+      // Collections métier : authentification exigée.
       "$other": {
         ".read": "auth != null",
         ".write": "auth != null"

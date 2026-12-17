@@ -62,7 +62,9 @@ const sonde = async (label, url, options) => {
 const tests = [
   await sonde('lecture des données métier', `${DB}/tp/users.json?shallow=true`),
   await sonde('écriture à la racine', `${DB}/_sonde.json`, { method: 'PUT', body: '"x"' }),
-  await sonde('effacement total', `${DB}/tp.json`, { method: 'DELETE' })
+  // SÉCURITÉ : ne JAMAIS sonder l'effacement sur de vraies données (si la base était ouverte, ce test l'effacerait).
+  // On tente d'effacer le seul nœud de sonde ci-dessus : même réponse des règles, aucune donnée en jeu.
+  await sonde('effacement (nœud de sonde)', `${DB}/_sonde.json`, { method: 'DELETE' })
 ]
 for (const t of tests) {
   const ferme = t.code === 401 || t.code === 403
