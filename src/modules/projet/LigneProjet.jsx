@@ -25,7 +25,7 @@ export default function LigneProjet({ projet: p, taches, depense, voirBudget }) 
 
   return (
     <li className="relative flex items-center gap-3 px-1 py-2 transition-colors hover:bg-gray-50 dark:hover:bg-white/5">
-      <Link to="/projet/projets/liste" state={{ openProjetId: p.id }} title={p.nom} aria-label={`Ouvrir le projet ${p.nom}`}
+      <Link to={`/projet/tableau/${p.id}`} title={p.nom} aria-label={`Tableau de bord du projet ${p.nom}`}
         className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500" />
 
       <span className="relative h-11 w-11 shrink-0" aria-hidden="true">

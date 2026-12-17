@@ -40,7 +40,9 @@ async function findByLogin(login) {
 // ⚠️ Ces mots de passe ne servent qu'à amorcer une base VIDE (premier
 // déploiement) ou le mode démo local — ils doivent être changés immédiatement
 // depuis Utilisateurs / Mon compte une fois le premier accès obtenu.
-export const DEFAULT_USERS = [
+// SÉCURITÉ : liste VIDE dans le site déployé (production). Ces identifiants n'existent que dans le
+// développement local : ils ne doivent jamais partir dans le code envoyé aux navigateurs.
+export const DEFAULT_USERS = !import.meta.env.DEV ? [] : [
   { login: 'superadmin', pass: 'Sup3r-Adm1n-2026!', nom: 'Super-administrateur', role: 'super_admin', modules: ALL_MODULES, secteur: 'Conception', actif: true },
   { login: 'pau', pass: 'Pau-Direction-2026!', nom: 'PAU', role: 'pau', modules: ALL_MODULES, secteur: 'Direction', actif: true },
   { login: 'ge', pass: 'Ge-Executif-2026!', nom: 'Gérante exécutive', role: 'ge', modules: ALL_MODULES, secteur: 'Direction exécutive', actif: true },
@@ -206,8 +208,8 @@ export const useAuthStore = create((set, get) => ({
 
   // Restaure la session locale (par appareil) et amorce les comptes si besoin.
   init: () => {
-    if (isFirebaseConfigured && !USE_SUPABASE_AUTH) {
-      // Amorçage des comptes par défaut en tâche de fond (premier déploiement Firebase).
+    if (import.meta.env.DEV && isFirebaseConfigured && !USE_SUPABASE_AUTH) {
+      // Amorçage des comptes par défaut en tâche de fond : développement local seulement (jamais sur le site déployé).
       ensureSeed().catch((e) => console.warn('[auth] amorçage :', e?.message))
     }
     // Cible auto-hébergée : sans session Supabase valide, on déconnecte (base fermée par RLS).
@@ -343,8 +345,17 @@ export const useAuthStore = create((set, get) => ({
         set({ isLoading: false, error: loginRes.error || 'Identifiant ou mot de passe incorrect' })
         return false
       }
-      // loginRes absent (réseau) ou 'not_configured' → repli sur l'ancien circuit.
+      // loginRes absent (réseau) ou 'not_configured' → repli sur l'ancien circuit (développement local seulement).
     } catch (e) { /* repli sur l'ancien circuit applicatif ci-dessous */ }
+
+    // SÉCURITÉ : sur le site déployé, la connexion passe UNIQUEMENT par la fonction serveur. Le repli ci-dessous vérifiait
+    // le mot de passe dans le navigateur et créait des comptes Firebase côté client : un visiteur pouvait le provoquer
+    // (en bloquant la fonction) et se faire passer pour un utilisateur sans compte Firebase. Il ne sert plus qu'en local,
+    // où la fonction serveur n'est pas servie par Vite.
+    if (!import.meta.env.DEV) {
+      set({ isLoading: false, error: 'Connexion impossible : vérifiez le réseau et réessayez.' })
+      return false
+    }
 
     try {
       const email = loginToEmail(id)

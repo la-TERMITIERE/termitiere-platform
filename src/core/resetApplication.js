@@ -36,7 +36,7 @@ export const COLLECTIONS_A_REINITIALISER = [
   'projets', 'projet_besoins', 'projet_commentaires', 'projet_depenses',
   'projet_depenses_notes', 'projet_magasins', 'projet_materiels', 'projet_params',
   'projet_prestataires_masques', 'projet_propositions', 'projet_taches',
-  'projet_versements_client', 'projet_alertes_dashboard_fermees',
+  'projet_versements_client', 'projet_alertes_dashboard_fermees', 'projet_elevage_mouvements',
   'projet_alertes_notif', 'projet_purge_log',
   // ── MAXI-GYM ────────────────────────────────────────────────────────────
   'gym_abonnements', 'gym_clients', 'gym_coachs', 'gym_factures', 'gym_forfaits', 'gym_params',

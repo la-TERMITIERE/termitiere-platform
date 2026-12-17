@@ -250,7 +250,7 @@ export default function Btp() {
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {projetsBtp.map((p) => (
-                  <CarteProjet key={p.id} projet={p} to={`/projet/projets/${SECTEUR_BTP}/${p.id}`}
+                  <CarteProjet key={p.id} projet={p}
                     color={SECTEURS.find((s) => s.id === SECTEUR_BTP)?.color || '#0d9488'}
                     taches={tachesBtp.filter((t) => t.projetId === p.id)}
                     depense={depenseParProjet[p.id] || 0} voirBudget={role !== 'agent'}

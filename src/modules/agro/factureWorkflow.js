@@ -2,12 +2,12 @@
 // entre la page Facturation et la page Demandes de sortie. Chaque fonction effectue
 // l'écriture en base + l'audit + les notifications (+ le stock le cas échéant).
 // L'UI (confirmations, toasts) reste dans les composants.
-import { updateItem, removeItem, instantane } from '../../core/db'
+import { addItem, updateItem, removeItem, instantane } from '../../core/db'
 import { audit } from '../../core/audit'
 import { factureStatut } from './data'
 import { notify } from '../../core/notify'
 import { APPROVER_ROLES } from '../../core/roles'
-import { formatMoney, todayStr } from '../../utils/formatters'
+import { formatMoney, todayStr, genNumero } from '../../utils/formatters'
 import { creerDemandesFacture, ajusterFactureEcart, annulerEffetStockFacture } from './factureStock'
 import { appliquerCorrectif, payloadDemandeCorrectif, payloadDecisionCorrectif } from '../../shared/demandes/correctif'
 
@@ -22,6 +22,31 @@ export const calcTotaux = (lignes, remise = 0, tva = 0) => {
   return { totalHT, totalTTC: Math.round(apresRemise + t) }
 }
 export const factureTotaux = (f) => calcTotaux(lignesEffectives(f), f.remise, f.tva)
+
+// ⓪ Création d'une facture : toujours en brouillon, puis le circuit habituel (sortie demandée, approuvée, certifiée).
+// Partagée par la Facturation et par le tableau de bord d'un projet d'élevage relié à MAXI-AGRO. Renvoie le numéro.
+export async function creerFactureBrouillon(payload, user, nbFactures) {
+  const facture = {
+    ...payload,
+    numero: genNumero('FAC', nbFactures),
+    createdBy: user.nom,
+    // Distinct de `createdBy` (nom affiché) : identifiant stable pour cibler les
+    // notifications individuelles (forUsers attend un uid/login, pas un nom).
+    createdByUid: user.uid || user.login || null,
+    statut: 'brouillon'
+  }
+  await addItem('agro_factures', facture)
+  await audit('agro', 'FACTURE', `${facture.numero} (brouillon) : ${formatMoney(facture.totalTTC)}${facture.projetNom ? ` : projet ${facture.projetNom}` : ''}`)
+  // Notification immédiate à la GE et au PAU (tout enregistrement doit les alerter).
+  const especesFacture = [...new Set((facture.lignes || []).map((l) => l.article).filter(Boolean))].join(', ')
+  await notify({
+    type: 'info',
+    title: `Nouvelle facture : ${user.nom}`,
+    body: `${facture.numero} · ${facture.client?.nom || ''}${especesFacture ? ` : ${especesFacture}` : ''} · ${formatMoney(facture.totalTTC)}`,
+    module: 'agro', forRoles: ['ge', 'df', 'pau'], excludeUid: user.uid || user.login, link: '/agro/factures'
+  })
+  return facture.numero
+}
 
 // ① Agent : demande la sortie d'une facture brouillon → en attente d'approbation.
 export async function demanderSortie(f, user) {

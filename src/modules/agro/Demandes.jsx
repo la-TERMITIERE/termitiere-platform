@@ -151,7 +151,8 @@ export default function Demandes() {
     } else if (st === 'modif_demandee' && peutApprouver) {
       a.push({ id: 'adj', label: 'Ajuster les quantités', icon: AlertTriangle, tone: 'primary', on: () => setEcart(f) })
     }
-    if (SUPPRIMABLES.includes(st) && (estAuteur(f) || peutGererSortie(f))) {
+    // Jamais de bouton de suppression pour un agent (règle de toute la plateforme).
+    if (SUPPRIMABLES.includes(st) && role !== 'agent' && (estAuteur(f) || peutGererSortie(f))) {
       a.push({ id: 'del', label: 'Supprimer', icon: Trash2, tone: 'danger', on: () => supprimer(f) })
     }
     if (STATUTS_STOCK_ENGAGE.includes(st) && user?.role === 'info') {

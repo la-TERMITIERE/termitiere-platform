@@ -47,7 +47,7 @@ function Jauge({ pct, label, color = TEAL, size = 88 }) {
 }
 
 // ── Indicateur de santé ───────────────────────────────────────────────────────
-function Sante({ projet, taches, depenses, onOuvrir }) {
+function Sante({ projet, taches, depenses }) {
   const tp       = taches.filter((t) => t.projetId === projet.id)
   const av       = avancementProjet(tp, projet)
   const retard   = projetEnRetard(projet)
@@ -66,7 +66,7 @@ function Sante({ projet, taches, depenses, onOuvrir }) {
   const label = score >= 70 ? 'Sain' : score >= 40 ? 'Attention' : 'Critique'
 
   return (
-    <CarteProjet projet={projet} taches={tp} depense={totalDep} voirBudget onOuvrir={onOuvrir}
+    <CarteProjet projet={projet} taches={tp} depense={totalDep} voirBudget
       color={secteurEffectif(projet)?.color || '#94a3b8'} secteur={secteurEffectif(projet)?.label}
       alerte={label === 'Sain' ? '' : label} />
   )
@@ -242,8 +242,7 @@ export default function Pilotage() {
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {actifs.filter((p) => p.statut !== 'termine').map((p) => (
-                  <Sante key={p.id} projet={p} taches={taches} depenses={depenses}
-                    onOuvrir={() => navigate('/projet/projets/liste', { state: { openProjetId: p.id } })} />
+                  <Sante key={p.id} projet={p} taches={taches} depenses={depenses} />
                 ))}
               </div>
             )}
@@ -353,7 +352,7 @@ export default function Pilotage() {
               {detail.liste.map((ancien) => {
                 const p = projets.find((x) => x.id === ancien.id) || ancien
                 return (
-                  <CarteProjet key={p.id} projet={p} to="/projet/projets/liste" etat={{ openProjetId: p.id }}
+                  <CarteProjet key={p.id} projet={p}
                     color={secteurEffectif(p)?.color || '#94a3b8'} secteur={secteurEffectif(p)?.label}
                     taches={taches.filter((t) => t.projetId === p.id)} voirBudget
                     depense={depenses.filter((d) => d.projetId === p.id).reduce((s, d) => s + (Number(d.montant) || 0), 0)} />

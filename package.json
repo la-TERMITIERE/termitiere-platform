@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "lint": "eslint src --ext js,jsx",
     "sauvegarde": "node scripts/sauvegarde-locale.mjs",
-    "securiser": "node scripts/securiser-apres-auth.mjs"
+    "securiser": "node scripts/securiser-apres-auth.mjs",
+    "securite": "node scripts/verifier-securite.mjs"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^16.6.0",

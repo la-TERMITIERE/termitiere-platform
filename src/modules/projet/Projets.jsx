@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Plus, Pencil, Trash2, Play, FileDown, Loader2 } from 'lucide-react'
+import { Plus, Pencil, Trash2, Play, FileDown, Loader2, LayoutDashboard } from 'lucide-react'
 import CarteProjet from './CarteProjet'
 import BoutonTerminer from './BoutonTerminer'
 import Card from '../../shared/ui/Card'
@@ -335,7 +335,7 @@ export default function Projets() {
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {liste.map((p) => (
-            <CarteProjet key={p.id} projet={p} onOuvrir={() => setDetail(p)}
+            <CarteProjet key={p.id} projet={p}
               color={secteurEffectif(p)?.color || '#94a3b8'} secteur={secteurEffectif(p)?.label}
               alerte={p.pourClient !== false && !p.clientNom ? 'Client à préciser' : ''}
               taches={taches.filter((t) => t.projetId === p.id)}
@@ -402,6 +402,10 @@ export default function Projets() {
                   </span>
                 </div>
               </div>
+
+              <Button onClick={() => navigate(`/projet/tableau/${d.id}`)} className="w-full justify-center">
+                <LayoutDashboard size={15} className="mr-2" />Voir le tableau de bord
+              </Button>
 
               <BoutonTerminer projet={d} className="ml-auto flex"
                 onFait={() => setDetail((x) => (x ? { ...x, statut: 'termine' } : x))} />
