@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Plus, FileSpreadsheet, Printer, CheckCircle2, CreditCard, AlertTriangle, Wallet, UserPlus, User, Search, FilePen, Trash2 } from 'lucide-react'
 import { genererRecuPaiement } from './recuPDF'
 import Card from '../../shared/ui/Card'
@@ -22,6 +22,7 @@ import { todayStr, genId, formatDateShort } from '../../utils/formatters'
 import { formatMoney } from '../../utils/formatters'
 import { glassModalProps, COULEUR_MODULE, icone3D } from '../../utils/color'
 import { TYPES_PAIEMENT, MODES_PAIEMENT, STATUTS_PAIEMENT, MOIS, programmeDuGroupe } from './data'
+import { paiementExistant, journalierExistant } from './doublons'
 import { tarifSuggere, peutSupprimerGarderie } from './logic'
 import { useGarderieStore } from './store/garderieStore'
 import { exportRapportExcel } from '../../utils/excelReport'
@@ -151,7 +152,12 @@ export default function Paiements() {
     setModeScolarite(null)
   }
 
+  // Verrou immédiat : un deuxième clic pendant l'envoi (connexion lente) ne crée pas un deuxième paiement.
+  const envoi = useRef(false)
+  const [envoiEnCours, setEnvoiEnCours] = useState(false)
+
   async function handleSave() {
+    if (envoi.current) return
     const d = modal.data
     if (!d.enfantId) return toast.error('Sélectionnez un enfant')
     if (TYPES_AVEC_TRANCHE.includes(d.type) && !modeScolarite) {
@@ -165,6 +171,13 @@ export default function Paiements() {
                  : Number(d.montantPaye) > 0 ? 'partiel' : 'impaye'
     const payload = { ...d, statut, montantDu, montantCuisine, montantPaye: Number(d.montantPaye) }
     if (modal.isNew) {
+      const deja = paiementExistant(paiements, d)
+      if (deja && !confirm(`${d.enfantNom} a déjà un paiement enregistré : ${formatMoney(Number(deja.montantPaye) || 0)} le ${deja.date} (${MOIS[Number(deja.mois) - 1]} ${deja.annee}).${deja.statut === 'partiel' ? ' Pour compléter, utilisez plutôt « Solder ».' : ''}\n\nEnregistrer quand même un deuxième paiement ?`)) return
+    }
+    envoi.current = true
+    setEnvoiEnCours(true)
+    try {
+    if (modal.isNew) {
       const id = genId()
       await setItem('garderie_paiements', id, { ...payload, id })
       audit('garderie', 'PAIEMENT_CREATE', d.enfantNom, { mois: d.mois, annee: d.annee, montant: d.montantPaye })
@@ -177,6 +190,13 @@ export default function Paiements() {
       toast.success('Paiement mis à jour ✓')
     }
     setModal(null)
+    } catch (err) {
+      console.error('Paiement garderie non enregistré', err)
+      toast.error(err?.message || 'Enregistrement impossible : réessayez')
+    } finally {
+      envoi.current = false
+      setEnvoiEnCours(false)
+    }
   }
 
   function onEnfantChange(id) {
@@ -227,6 +247,7 @@ export default function Paiements() {
     if (!d.id && !d.journalierId) return toast.error('Sélectionnez un enfant journalier')
     if (!d.montantPaye || Number(d.montantPaye) <= 0) return toast.error('Montant requis')
     if (!d.date) return toast.error('Date requise')
+    if (!d.id && journalierExistant(paiements, d.enfantNom, d.date, d.montantPaye) && !confirm(`${d.enfantNom} a déjà un paiement journalier du même montant à cette date.\n\nEnregistrer quand même un deuxième paiement ?`)) return
     setJoPaySaving(true)
     try {
       const ancien = d.id ? paiements.find((p) => p.id === d.id) : null
@@ -894,10 +915,10 @@ export default function Paiements() {
         })()}
       </Modal>
 
-      <Modal open={!!modal} onClose={() => setModal(null)} size="md"
+      <Modal open={!!modal} onClose={envoiEnCours ? () => {} : () => setModal(null)} size="md"
         {...glassModalProps(COULEUR_MODULE.garderie)}
         title={modal?.isNew ? 'Enregistrer un paiement' : 'Modifier le paiement'}
-        footer={<><Button variant="outline" onClick={() => setModal(null)}>Annuler</Button><Button onClick={handleSave}>Enregistrer</Button></>}>
+        footer={<><Button variant="outline" onClick={() => setModal(null)} disabled={envoiEnCours}>Annuler</Button><Button onClick={handleSave} loading={envoiEnCours}>Enregistrer</Button></>}>
         {modal && (() => {
           const enfantSel = modal.data.enfantId ? enfantsActifs.find((x) => x.id === modal.data.enfantId) : null
           return (

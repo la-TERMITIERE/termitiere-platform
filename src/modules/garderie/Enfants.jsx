@@ -1,4 +1,5 @@
 import { useMemo, useState, useRef, useEffect } from 'react'
+import { journalierExistant } from './doublons'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { Plus, Eye, Search, FilePen, Trash2, UserPlus, Camera, X, Loader2, UserCheck, UserX, CreditCard, ShieldAlert, Baby, GraduationCap, DoorOpen, ChevronRight, ArrowLeft, Users } from 'lucide-react'
 import { compresserPhotoProfil } from '../../utils/fichiers'
@@ -433,6 +434,7 @@ export default function Enfants() {
     if (!d.nombreJours || Number(d.nombreJours) < 1) return toast.error('Nombre de jours requis')
     if (!d.parentNom?.trim()) return toast.error('Nom du parent requis')
     if (!d.parentContact?.trim()) return toast.error('Contact du parent requis')
+    if (joModal.isNew && Number(joPaiement.montantPaye) > 0 && journalierExistant(paiements, `${d.prenom} ${d.nom}`, d.date, joPaiement.montantPaye) && !confirm(`${d.prenom} ${d.nom} a déjà un paiement journalier du même montant à cette date.\n\nEnregistrer quand même un deuxième paiement ?`)) return
     setJoSaving(true)
     try {
       if (joModal.isNew) {
