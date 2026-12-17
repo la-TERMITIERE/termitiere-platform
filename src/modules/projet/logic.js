@@ -13,13 +13,16 @@ import { SECTEUR_PAR_TYPE_PROJET } from '../depense/logic'
 // La Caisse courante (divers) n'est pas un secteur : E-G.Pro ne l'affiche nulle part, un tel projet est « sans secteur ».
 export const secteurEffectif = (p) => {
   const id = p.secteurId || SECTEUR_PAR_TYPE_PROJET[p.type]
-  return id === 'divers' ? undefined : SECTEURS_DEPENSE.find((s) => s.id === id)
+  if (id === 'divers') return undefined
+  const s = SECTEURS_DEPENSE.find((x) => x.id === id)
+  // « Autre secteur » : le projet porte le nom saisi à la création (ex. « Pisciculture »).
+  return s && id === 'autre' && p.secteurAutre ? { ...s, label: p.secteurAutre.toUpperCase() } : s
 }
 
 // Secteurs qu'un projet peut se voir attribuer EXPLICITEMENT (sélecteurs, filtres,
 // pages d'exploration) — Caisse Commune (divers) exclue : c'est le pot central de
 // financement par défaut, pas un secteur d'activité auquel un projet appartient.
-// « AUTRE SECTEUR » n'est plus un secteur de projet (il reste utilisé par E-DÉPENSES).
+// « Autre secteur » se choisit à part dans la fiche du projet, avec son nom saisi (champ secteurAutre).
 export const SECTEURS_PROJET = SECTEURS_DEPENSE.filter((s) => s.id !== 'divers' && s.id !== 'autre')
 
 // Secteurs à parcourir ou à filtrer : un ancien projet encore classé « AUTRE SECTEUR » ne doit pas devenir introuvable.

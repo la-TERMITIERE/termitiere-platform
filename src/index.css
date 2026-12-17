@@ -889,3 +889,82 @@ html.dark .projet-boutons [data-bouton="ghost"] { color: #99f6e4; }
   .pj-ico, .pj-pilule, .projet-boutons [data-bouton] { transition: none; }
   .pj-ico:hover:not(:disabled), .pj-ico:active:not(:disabled), .pj-pilule:hover:not(:disabled), .pj-pilule:active:not(:disabled), .projet-boutons [data-bouton]:active:not(:disabled) { transform: none; }
 }
+
+/* ── Tableau de bord d'un projet : taches de couleur floues en fond, tuiles de verre ─────── */
+.tb-tache { position: absolute; width: 26rem; height: 26rem; border-radius: 9999px; filter: blur(80px); opacity: .38; }
+html.dark .tb-tache { opacity: .2; }
+.tb-verre {
+  background: rgba(255, 255, 255, .62);
+  border: 1px solid rgba(255, 255, 255, .85);
+  box-shadow: 0 14px 32px -20px rgba(15, 23, 42, .35), inset 0 1px 0 rgba(255, 255, 255, .95);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+html.dark .tb-verre {
+  background: rgba(255, 255, 255, .05);
+  border-color: rgba(255, 255, 255, .1);
+  box-shadow: 0 14px 32px -20px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+
+/* Verre fin : une tuile de verre posée dans une autre (étapes du cycle, cartes de l'assistant). */
+.tb-verre-fin {
+  background: linear-gradient(160deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .16));
+  border: 1px solid rgba(255, 255, 255, .75);
+  box-shadow: 0 10px 24px -18px rgba(15, 23, 42, .4), inset 0 1px 0 rgba(255, 255, 255, 1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+}
+html.dark .tb-verre-fin {
+  background: linear-gradient(160deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03));
+  border-color: rgba(255, 255, 255, .12);
+  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+/* Fond du tableau de bord d'un projet : lavis de la couleur du secteur (--tb-c), trame de points estompée. */
+.tb-fond {
+  background:
+    radial-gradient(80% 50% at 50% 0%, color-mix(in srgb, var(--tb-c) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--tb-c) 7%, #fff) 0%, #f8fafc 45%, color-mix(in srgb, var(--tb-c) 6%, #fff) 100%);
+}
+html.dark .tb-fond {
+  background:
+    radial-gradient(80% 50% at 50% 0%, color-mix(in srgb, var(--tb-c) 18%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--tb-c) 8%, #0b1220) 0%, #0b1220 50%);
+}
+.tb-points {
+  background-image: radial-gradient(color-mix(in srgb, var(--tb-c) 30%, transparent) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent 35%, transparent 65%, #000);
+  mask-image: linear-gradient(180deg, #000, transparent 35%, transparent 65%, #000);
+  opacity: .55;
+}
+html.dark .tb-points { opacity: .25; }
+/* Trame fine en diagonale sur l'en-tête coloré. */
+.tb-trame {
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .12) 0 1px, transparent 1px 9px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 70%);
+  mask-image: linear-gradient(90deg, transparent, #000 70%);
+}
+
+/* Défilement horizontal au doigt, sans barre grise visible. */
+.tb-sans-barre { scrollbar-width: none; }
+.tb-sans-barre::-webkit-scrollbar { display: none; }
+
+/* Médaillon de verre où se pose le dessin de chaque étape, teinté par la couleur du secteur (--tb-c). */
+.tb-medaillon {
+  background: radial-gradient(circle at 35% 25%, rgba(255, 255, 255, .7), rgba(255, 255, 255, .18) 60%, color-mix(in srgb, var(--tb-c) 10%, rgba(255, 255, 255, .1)));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), inset 0 -4px 10px -6px rgba(15, 23, 42, .18), 0 6px 14px -10px rgba(15, 23, 42, .35);
+  border: 1px solid rgba(255, 255, 255, .7);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+html.dark .tb-medaillon {
+  background: radial-gradient(circle at 50% 32%, rgba(255, 255, 255, .16), color-mix(in srgb, var(--tb-c) 18%, rgba(255, 255, 255, .04)) 72%);
+  border-color: rgba(255, 255, 255, .12);
+}
+/* Reflet de verre en haut d'un bloc. */
+.tb-reflet::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 5rem; pointer-events: none; z-index: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .55), transparent);
+}
+html.dark .tb-reflet::before { background: linear-gradient(180deg, rgba(255, 255, 255, .06), transparent); }

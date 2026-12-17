@@ -189,7 +189,7 @@ function Calendrier({ projets, taches }) {
             return (
               <div key={p.id}>
                 <div className="flex min-h-[48px] border-b border-gray-100 dark:border-white/10">
-                  <Link to="/projet/projets/liste" state={{ openProjetId: p.id }}
+                  <Link to={`/projet/tableau/${p.id}`}
                     className={`${COLONNE} z-20 flex items-center gap-2 border-gray-200 bg-white px-3 py-2 hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 dark:border-white/10 dark:bg-[#1d2226]`}>
                     {p.responsable && (
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-black text-white shadow-sm" style={{ background: couleur }} title={p.responsable}>
@@ -276,7 +276,7 @@ function Echeances({ projets, taches, recherche }) {
   // Seulement ce qui reste à faire : un élément terminé ou annulé n'est plus une échéance.
   const elements = [
     ...projets.filter((p) => p.dateFin && !projetFini(p))
-      .map((p) => ({ id: `p_${p.id}`, date: p.dateFin, titre: p.nom, projet: p, sous: 'Fin du projet', to: '/projet/projets/liste', etat: { openProjetId: p.id } })),
+      .map((p) => ({ id: `p_${p.id}`, date: p.dateFin, titre: p.nom, projet: p, sous: 'Fin du projet', to: `/projet/tableau/${p.id}` })),
     ...taches.filter((t) => t.echeance && !tacheFinie(t))
       .map((t) => ({ t, projet: projets.find((p) => p.id === t.projetId) }))
       .filter((x) => x.projet && !projetFini(x.projet))

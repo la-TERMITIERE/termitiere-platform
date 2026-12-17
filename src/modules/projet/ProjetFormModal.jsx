@@ -17,6 +17,8 @@ import { audit } from '../../core/audit'
 import { notify } from '../../core/notify'
 import { ROLES, FULL_ACCESS_ROLES } from '../../core/roles'
 import { useAuthStore } from '../../core/auth'
+import ChoixEspecesAgro from './ChoixEspecesAgro'
+import { profilDe } from './profilProjet'
 
 // ── Champ collaborateurs : plusieurs utilisateurs, chacun avec un accès complet
 // au projet (comme le responsable) une fois cloisonné (rôle chef de projet). ──
@@ -187,7 +189,7 @@ function ChampResponsable({ value, onChange, users }) {
   )
 }
 
-const VIDE = { nom: '', lieu: '', type: 'autre', secteurId: '', statut: 'planification', priorite: 'normale', responsable: '', responsableUid: '', collaborateurs: [], dateDebut: '', dateFin: '', dureeIndeterminee: false, budget: '', description: '', superficie: '', superficieUnite: 'ha', pourClient: true, clientNom: '', clientTelephone: '', montantContrat: '', usageInterne: '', versementMontant: '', versementDate: '' }
+const VIDE = { nom: '', lieu: '', type: 'autre', secteurId: '', secteurAutre: '', statut: 'planification', priorite: 'normale', responsable: '', responsableUid: '', collaborateurs: [], dateDebut: '', dateFin: '', dureeIndeterminee: false, budget: '', description: '', superficie: '', superficieUnite: 'ha', pourClient: true, clientNom: '', clientTelephone: '', montantContrat: '', usageInterne: '', versementMontant: '', versementDate: '', especesAgro: [] }
 
 // Style des boutons de choix (priorité…) selon le ton associé — cohérent avec Badge.
 const TONE_BOUTON = {
@@ -214,7 +216,7 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
     if (editingProjet) {
       const p = editingProjet
       setForm({
-        nom: p.nom || '', lieu: p.lieu || '', type: p.type || 'autre', secteurId: p.secteurId || '', statut: p.statut || 'planification',
+        nom: p.nom || '', lieu: p.lieu || '', type: p.type || 'autre', secteurId: p.secteurId || '', secteurAutre: p.secteurAutre || '', statut: p.statut || 'planification',
         priorite: p.priorite || 'normale', responsable: p.responsable || '', responsableUid: p.responsableUid || '',
         collaborateurs: p.collaborateurs || [],
         dateDebut: p.dateDebut ? new Date(p.dateDebut).toISOString().slice(0, 10) : '',
@@ -225,7 +227,8 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
         pourClient: p.pourClient !== false, clientNom: p.clientNom || '', clientTelephone: p.clientTelephone || '',
         montantContrat: (p.montantContrat ?? (p.pourClient !== false ? p.budget : null)) ?? '',
         usageInterne: p.usageInterne || '',
-        versementMontant: '', versementDate: todayStr()
+        versementMontant: '', versementDate: todayStr(),
+        especesAgro: Array.isArray(p.especesAgro) ? p.especesAgro : []
       })
     } else {
       setForm({ ...VIDE, secteurId: secteurIdDefaut || '', versementDate: todayStr() })
@@ -239,12 +242,21 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
   const budgetValide  = form.pourClient  || form.budget === ''         || Number(form.budget) > 0
   const contratValide = !form.pourClient || form.montantContrat === '' || Number(form.montantContrat) > 0
 
+  // « Autre secteur » demande le nom du secteur.
+  const secteurValide = form.secteurId !== 'autre' || !!form.secteurAutre.trim()
+
+  // Élevage reconnu par le type ou par le nom (même règle que le tableau de bord).
+  const estElevage = profilDe(form, form.secteurId) === 'elevage'
+
   const handleSave = async () => {
-    if (!form.nom.trim() || !budgetValide || !contratValide) return
+    if (!form.nom.trim() || !budgetValide || !contratValide || !secteurValide) return
     setSaving(true)
     try {
       const now = Date.now()
-      const { versementMontant, versementDate, ...projetForm } = form
+      const { versementMontant, versementDate, ...saisie } = form
+      // Le nom libre du secteur n'est gardé que pour « Autre secteur ».
+      // Les espèces MAXI-AGRO ne concernent que l'élevage.
+      const projetForm = { ...saisie, secteurAutre: form.secteurId === 'autre' ? form.secteurAutre.trim() : '', especesAgro: estElevage ? form.especesAgro : [] }
       const montant = form.pourClient
         ? (form.montantContrat !== '' ? Number(form.montantContrat) : null)
         : (form.budget !== '' ? Number(form.budget) : null)
@@ -328,8 +340,13 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
                 value={form.secteurId} onChange={(e) => setForm((f) => ({ ...f, secteurId: e.target.value }))}>
                 <option value="">Auto (selon le type)</option>
                 {SECTEURS_PROJET.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                {form.secteurId === 'autre' && <option value="autre">Ancien secteur, à changer</option>}
+                <option value="autre">Autre secteur (à préciser)</option>
               </select>
+              {form.secteurId === 'autre' && (
+                <input className="mt-2 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
+                  placeholder="Nom du secteur *" aria-label="Nom du secteur" maxLength={60} autoFocus
+                  value={form.secteurAutre} onChange={(e) => setForm((f) => ({ ...f, secteurAutre: e.target.value }))} />
+              )}
             </div>
             <div>
               <div className="mb-1 flex items-center justify-between">
@@ -475,10 +492,13 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
             <p className="mt-1 text-[11px] text-gray-400">Chaque collaborateur ajouté a le même accès complet au projet que le responsable.</p>
           </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-gray-600">Date début</label>
+              <label className="mb-1 block text-xs font-medium text-gray-600">{form.type === 'elevage' ? 'Date début (arrivée des animaux)' : form.type === 'agricole' ? 'Date début (semis ou plantation)' : 'Date début'}</label>
               <input type="date" className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400"
                 value={form.dateDebut} onChange={(e) => setForm((f) => ({ ...f, dateDebut: e.target.value }))} />
             </div>
+          {estElevage && (
+            <ChoixEspecesAgro nomProjet={form.nom} value={form.especesAgro} onChange={(especesAgro) => setForm((f) => ({ ...f, especesAgro }))} />
+          )}
           {form.type === 'agricole' && (
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-green-200 bg-green-50 p-3">
               <div>
@@ -533,7 +553,7 @@ export default function ProjetFormModal({ open, onClose, editingProjet = null, s
         </PlusDeDetails>
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="ghost" onClick={onClose}>Annuler</Button>
-          <Button onClick={handleSave} disabled={saving || !form.nom.trim() || !budgetValide || !contratValide}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
+          <Button onClick={handleSave} disabled={saving || !form.nom.trim() || !budgetValide || !contratValide || !secteurValide}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
         </div>
       </div>
     </Modal>

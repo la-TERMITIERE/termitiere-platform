@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import Dashboard from './Dashboard'
+import TableauProjet from './TableauProjet.jsx'
 import Projets from './Projets'
 import ProjetsExplorer from './ProjetsExplorer'
 import TachesExplorer from './TachesExplorer'
@@ -47,6 +48,7 @@ export default function ProjetModule() {
     <div className="projet-boutons contents">
     <Routes>
       <Route index element={<Dashboard />} />
+      <Route path="tableau/:projetId" element={<TableauProjet />} />
       <Route path="projets" element={<ProjetsExplorer />} />
       <Route path="projets/liste" element={<Projets />} />
       <Route path="projets/:secteurId" element={<ProjetsExplorer />} />

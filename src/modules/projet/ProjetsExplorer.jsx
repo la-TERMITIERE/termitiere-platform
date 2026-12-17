@@ -4,7 +4,7 @@
 // budget, client…) reste accessible via « Voir la liste complète des projets ».
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useNavigate } from 'react-router-dom'
-import { ChevronRight, ChevronDown, FolderKanban, ListChecks, Plus, Pencil, Trash2, Info } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ChevronDown, FolderKanban, ListChecks, Plus, Pencil, Trash2, Info, LayoutDashboard } from 'lucide-react'
 import { useCollection } from '../../hooks/useFirestore'
 import { useAuthStore } from '../../core/auth'
 import CarteProjet from './CarteProjet'
@@ -32,31 +32,44 @@ const SECTEUR_CLOISONNE = 'bat'
 
 function EnTete({ icon: Icon, accent, titre, sousTitre }) {
   return (
-    <div className="relative flex items-center gap-3 overflow-hidden rounded-2xl px-3 py-2.5 text-white shadow-[0_10px_20px_-12px_rgba(0,0,0,0.45)]"
-      style={{ background: `linear-gradient(135deg, ${accent}e6 0%, rgba(26,26,26,0.88) 100%)` }}>
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
-        <Icon size={18} />
+    // Bande en verre teinté de la couleur du secteur, bien visible : le sous-titre s'affiche en entier.
+    <div className="tb-verre-fin relative flex items-center gap-4 overflow-hidden rounded-3xl px-4 py-4 sm:px-5 sm:py-5"
+      style={{ backgroundImage: `linear-gradient(120deg, ${accent}2e, rgba(255,255,255,.28) 60%)` }}>
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ring-1 ring-white/70 sm:h-14 sm:w-14" style={{ background: `${accent}26`, color: accent }}>
+        <Icon size={24} />
       </div>
       <div className="min-w-0">
-        <h2 className="text-sm font-extrabold">{titre}</h2>
-        <p className="text-[11px] text-white/80">{sousTitre}</p>
+        <h2 className="text-lg font-extrabold leading-tight sm:text-xl text-gray-900 dark:text-gray-100">{titre}</h2>
+        {sousTitre && <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-300">{sousTitre}</p>}
       </div>
     </div>
   )
 }
 
-function FilDAriane({ items }) {
+// Retour en verre : une flèche ronde remonte d'un niveau, puis le chemin en pastilles ; la page actuelle
+// est teintée de la couleur du secteur.
+function FilDAriane({ items, couleur = '#0d9488' }) {
+  const retour = [...items].reverse().find((it) => it.to)
   return (
-    <div className="flex flex-wrap items-center gap-1.5 text-sm">
-      {items.map((it, i) => (
-        <span key={i} className="flex items-center gap-1.5">
-          {i > 0 && <ChevronRight size={14} className="text-gray-300" />}
-          {it.to
-            ? <Link to={it.to} className="font-semibold text-primary hover:underline">{it.label}</Link>
-            : <span className="font-bold text-gray-800">{it.label}</span>}
-        </span>
-      ))}
-    </div>
+    <nav aria-label="Chemin" className="flex min-w-0 items-center gap-2">
+      {retour && (
+        <Link to={retour.to} aria-label={`Retour : ${retour.label}`} title={`Retour : ${retour.label}`}
+          className="tb-verre-fin flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform duration-150 hover:-translate-x-0.5 active:scale-95"
+          style={{ color: couleur }}>
+          <ArrowLeft size={18} strokeWidth={2.4} aria-hidden="true" />
+        </Link>
+      )}
+      <ol className="tb-verre-fin flex min-w-0 flex-wrap items-center gap-0.5 rounded-full p-1 text-sm">
+        {items.map((it, i) => (
+          <li key={i} className="flex min-w-0 items-center gap-0.5">
+            {i > 0 && <ChevronRight size={13} className="shrink-0 text-gray-400" aria-hidden="true" />}
+            {it.to
+              ? <Link to={it.to} className="rounded-full px-2.5 py-1 font-semibold text-gray-600 transition-colors hover:bg-white/70 dark:text-gray-300">{it.label}</Link>
+              : <span aria-current="page" className="truncate rounded-full px-3 py-1 font-bold text-white shadow-sm" style={{ background: couleur }}>{it.label}</span>}
+          </li>
+        ))}
+      </ol>
+    </nav>
   )
 }
 
@@ -183,7 +196,7 @@ export default function ProjetsExplorer() {
           { label: secteurActuel?.label || secteurId, to: `/projet/projets/${secteurId}` },
           { label: projetActuel?.nom || 'Projet', to: `/projet/projets/${secteurId}/${projetId}` },
           { label: phaseParam === NON_CLASSEES ? 'Non classées' : phaseParam }
-        ]} />
+        ]} couleur={secteurActuel?.color} />
         {/* On passe TOUTES les tâches du projet (pas seulement celles de la catégorie) :
             le sélecteur « Phase » d'OngletTaches sert alors à basculer vers les autres
             catégories du même projet sans revenir en arrière. Exception : catégorie
@@ -217,10 +230,13 @@ export default function ProjetsExplorer() {
             { label: 'Projets', to: '/projet/projets' },
             { label: secteurActuel?.label || secteurId, to: `/projet/projets/${secteurId}` },
             { label: projetActuel?.nom || 'Projet' }
-          ]} />
-          {!isReadOnlyRole(role) && (
-            <Button onClick={nouvelleTache}><Plus size={16} /> Nouvelle tâche</Button>
-          )}
+          ]} couleur={secteurActuel?.color} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => navigate(`/projet/tableau/${projetId}`)}><LayoutDashboard size={16} /> Tableau de bord</Button>
+            {!isReadOnlyRole(role) && (
+              <Button onClick={nouvelleTache}><Plus size={16} /> Nouvelle tâche</Button>
+            )}
+          </div>
         </div>
         <EnTete icon={ListChecks} accent={secteurActuel?.color || '#0d9488'}
           titre={`${projetActuel?.nom || 'Projet'} : Catégories de tâches`}
@@ -290,8 +306,8 @@ export default function ProjetsExplorer() {
     </p>
   )
 
-  const carte = (p, { color, to, etat, secteur }) => (
-    <CarteProjet key={p.id} projet={p} to={to} etat={etat} secteur={secteur} color={color}
+  const carte = (p, { color, secteur }) => (
+    <CarteProjet key={p.id} projet={p} secteur={secteur} color={color}
       taches={tachesTous.filter((t) => t.projetId === p.id)}
       depense={depenseParProjet[p.id] || 0} voirBudget={role !== 'agent'}
       actions={(
@@ -339,7 +355,7 @@ export default function ProjetsExplorer() {
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <FilDAriane items={[{ label: 'Projets', to: '/projet/projets' }, { label: secteurActuel?.label || secteurId }]} />
+          <FilDAriane items={[{ label: 'Projets', to: '/projet/projets' }, { label: secteurActuel?.label || secteurId }]} couleur={secteurActuel?.color} />
           <div className="flex flex-wrap items-center gap-2">
             <BasculeVue vue="secteur" />
             {!isReadOnlyRole(role) && (
@@ -364,7 +380,7 @@ export default function ProjetsExplorer() {
         ) : projetsAffiches.length === 0 ? aucunResultat : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {projetsAffiches.map((p) => carte(p, {
-              color: secteurActuel?.color || '#0d9488', to: `/projet/projets/${secteurId}/${p.id}`
+              color: secteurActuel?.color || '#0d9488'
             }))}
           </div>
         )}
@@ -379,12 +395,11 @@ export default function ProjetsExplorer() {
   const nbSansSecteur = projets.filter((p) => !secteursAvecCompte.some((s) => s.id === secteurEffectif(p)?.id)).length
   const montrer = enRecherche || toutAfficher
   const resultats = montrer ? filtrer(projets).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : []
-  // Un projet sans secteur n'a pas d'écran de tâches ici : il ouvre sa fiche dans la liste.
   const carteResultat = (p) => {
     const s = secteursAvecCompte.find((x) => x.id === secteurEffectif(p)?.id)
     return carte(p, s
-      ? { color: s.color, secteur: s.label, to: `/projet/projets/${s.id}/${p.id}` }
-      : { color: '#94a3b8', secteur: 'Sans secteur', to: '/projet/projets/liste', etat: { openProjetId: p.id } })
+      ? { color: s.color, secteur: s.label }
+      : { color: '#94a3b8', secteur: 'Sans secteur' })
   }
   return (
     <div className="space-y-5">

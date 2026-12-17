@@ -17,6 +17,7 @@ import { ROLES, isReadOnlyRole } from '../../core/roles'
 import { useAuthStore } from '../../core/auth'
 import { METIERS_PRESTATAIRE, TYPES_PAIEMENT_PRESTA, ChampMetier, nomsPrestatairesConnus, coordonneesPrestataires } from './prestataire'
 import { secteurEffectif, echeanceDepassee, peutSupprimerEgpro } from './logic'
+import { RACES, raceDe } from './donneesCycle'
 import ChampAutocomplete from '../../shared/forms/ChampAutocomplete'
 
 function ChampAssignee({ value, onChange, users }) {
@@ -504,7 +505,10 @@ export function OngletTaches({ taches, projets, users, depenses, initialFiltrePh
                 // type ne donne pas de bonnes suggestions, ex. logistique/garderie). Simple saisie
                 // libre toujours possible : ce ne sont que des suggestions (ChampAutocomplete).
                 const phasesDuProjet = [...new Set(taches.filter((t) => t.projetId === form.projetId).map((t) => t.phase).filter(Boolean))]
-                const suggestions = [...new Set([...phasesDuProjet, ...etapesDefaut(typeProjet), ...etapesSecteurDefaut(secteurProjet)])]
+                // Volailles : les étapes du cycle d'élevage sont les catégories proposées en premier.
+                const race = projetForm ? raceDe(projetForm) : null
+                const cycle = race ? RACES[race].etapes.map(([n]) => n) : []
+                const suggestions = [...new Set([...cycle, ...phasesDuProjet, ...etapesDefaut(typeProjet), ...etapesSecteurDefaut(secteurProjet)])]
                 return (
                   <div>
                     <label className="mb-1 block text-xs font-medium text-gray-600">{libelleEtape(typeProjet)}</label>

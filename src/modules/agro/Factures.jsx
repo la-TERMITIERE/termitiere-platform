@@ -25,21 +25,20 @@ import { useAgroStore } from './store/agroStore'
 import BandeAgro, { usePeriodeBande } from './BandeAgro'
 import FriseVente from './FriseVente'
 import { BoutonBande, ChampBande, CLASSE_CHAMP_BANDE, OngletsBande } from '../../shared/ui/BandeauVolet'
-import { addItem, updateItem, instantane } from '../../core/db'
+import { updateItem, instantane } from '../../core/db'
 import { audit } from '../../core/audit'
-import { notify } from '../../core/notify'
 import { toast } from '../../core/notifications'
 import { usePDF } from '../../hooks/usePDF'
 import { exportRapportExcel } from '../../utils/excelReport'
 import { canExportExcel, canViewFinance, agirCommeAgent } from '../../core/roles'
-import { todayStr, genNumero, formatMoney, formatNumber, formatDateShort } from '../../utils/formatters'
+import { todayStr, formatMoney, formatNumber, formatDateShort } from '../../utils/formatters'
 import { FACTURE_STATUTS, factureStatut } from './data'
 import { stockLome, depassementsLome, venteHorsFerme, lieuDeFacture, localitesAutres, filtreDuLieu, COL_AJUSTEMENTS_LOME } from './stockLome'
 import EcartModal from './EcartModal'
 import CorrectifModal from '../../shared/demandes/CorrectifModal'
 import { CORRECTIF_STATUTS, correctifEnCours, peutRelancer, deltasLignes, aDesEcarts } from '../../shared/demandes/correctif'
 import {
-  lignesEffectives, calcTotaux,
+  lignesEffectives, calcTotaux, creerFactureBrouillon,
   demanderSortie as wfDemander, approuverSortie as wfApprouver, refuserSortie as wfRefuser,
   certifier as wfCertifier, signalerEcart as wfSignaler, appliquerAjustement as wfAjuster, rouvrir as wfRouvrir,
   demanderCorrectif as wfDemanderCorrectif, supprimerFactureCertifiee as wfSupprimerCertifiee, supprimerFacture as wfSupprimer, STATUTS_STOCK_ENGAGE
@@ -171,22 +170,8 @@ export default function Factures() {
         await audit('agro', 'FACTURE_EDIT', `${f.numero}`)
         toast.success('Brouillon modifié ✓')
       } else {
-        payload.numero = genNumero('FAC', factures.length)
-        payload.createdBy = user.nom
-        // Distinct de `createdBy` (nom affiché) : identifiant stable pour cibler les
-        // notifications individuelles (forUsers attend un uid/login, pas un nom).
-        payload.createdByUid = user.uid || user.login || null
-        payload.statut = 'brouillon'   // ← toute nouvelle facture démarre en brouillon
-        await addItem('agro_factures', payload)
-        await audit('agro', 'FACTURE', `${payload.numero} (brouillon) : ${formatMoney(totalTTC)}`)
-        // Notification immédiate à la GE et au PAU (tout enregistrement doit les alerter).
-        const especesFacture = [...new Set(lignes.map((l) => l.article).filter(Boolean))].join(', ')
-        await notify({
-          type: 'info',
-          title: `Nouvelle facture : ${user.nom}`,
-          body: `${payload.numero} · ${payload.client?.nom || ''}${especesFacture ? ` : ${especesFacture}` : ''} · ${formatMoney(totalTTC)}`,
-          module: 'agro', forRoles: ['ge', 'df', 'pau'], excludeUid: user.uid || user.login, link: '/agro/factures'
-        })
+        // Toute nouvelle facture démarre en brouillon (même circuit que depuis un projet d'élevage).
+        await creerFactureBrouillon(payload, user, factures.length)
         toast.success('Brouillon créé ✓')
       }
       setModal(null)
@@ -286,7 +271,8 @@ export default function Factures() {
       if (isAgent) a.push({ id: 're', label: 'Rouvrir', icon: Pencil, tone: 'ghost', on: () => rouvrir(f) })
     }
     // Suppression tant que le stock n'est pas engagé ; ensuite, relance en correctif.
-    if (SUPPRIMABLES.includes(st) && (isAgent || peutApprouver)) {
+    // Jamais de bouton de suppression pour un agent (règle de toute la plateforme).
+    if (SUPPRIMABLES.includes(st) && role !== 'agent' && (isAgent || peutApprouver)) {
       a.push({ id: 'del', label: 'Supprimer', icon: Trash2, tone: 'danger', on: () => supprimer(f) })
     }
     // Info seul : suppression d'une facture dont le stock est engagé (approuvée, écart, certifiée), avec réintégration du stock sorti.

@@ -1,5 +1,5 @@
 // Tuile d'un projet : un anneau d'avancement, le nom, l'état et le budget restant, en petit format
-// (deux par ligne sur téléphone). Toute la tuile ouvre le projet (lien `to`, ou fiche via `onOuvrir`) ;
+// (deux par ligne sur téléphone). Toute la tuile ouvre le tableau de bord du projet (ou choisit le projet via `onOuvrir`) ;
 // les boutons d'action restent au-dessus.
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Ban, CalendarClock, CheckCircle2, Clock, PauseCircle, UserRound, Wallet } from 'lucide-react'
@@ -41,7 +41,7 @@ function Anneau({ pct, nbTaches, terminees, couleur }) {
 }
 
 // `voirBudget` : l'agent ne voit ni budget ni solde (même règle que le volet Dépenses).
-export default function CarteProjet({ projet: p, taches, depense, color, to, etat, onOuvrir, secteur, alerte, voirBudget, montrerDepense, actions }) {
+export default function CarteProjet({ projet: p, taches, depense, color, onOuvrir, secteur, alerte, voirBudget, montrerDepense, actions }) {
   const statut = STATUTS_PROJET[p.statut] || STATUTS_PROJET.planification
   const budget = Number(p.budget) || 0
   const reste = budget - depense
@@ -60,7 +60,7 @@ export default function CarteProjet({ projet: p, taches, depense, color, to, eta
       style={{ backgroundImage: `linear-gradient(165deg, ${color}2e 0%, ${color}0a 45%, transparent 100%)` }}>
       {onOuvrir
         ? <button type="button" onClick={onOuvrir} title={p.nom} aria-label={`Voir le projet ${p.nom}`} className={calque} />
-        : <Link to={to} state={etat} title={p.nom} aria-label={`Ouvrir le projet ${p.nom}`} className={calque} />}
+        : <Link to={`/projet/tableau/${p.id}`} title={p.nom} aria-label={`Tableau de bord du projet ${p.nom}`} className={calque} />}
 
       <div className="relative">
         <Anneau pct={pct} nbTaches={taches.length} terminees={terminees} couleur={color} />
