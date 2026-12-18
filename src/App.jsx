@@ -28,6 +28,7 @@ const DepenseModule  = lazy(() => import('./modules/depense/index.jsx'))
 const GymModule      = lazy(() => import('./modules/gym/index.jsx'))
 const CarnetPresence = lazy(() => import('./modules/gym/carnet/CarnetPresence.jsx'))
 const TachesModule   = lazy(() => import('./modules/taches/index.jsx'))
+const ComModule      = lazy(() => import('./modules/com/index.jsx'))
 
 // Route protégée : exige une session active.
 function Protected({ children }) {
@@ -228,6 +229,16 @@ export default function App() {
               <ModuleGuard moduleId="taches">
                 <Suspense fallback={<ModuleLoadingSpinner moduleId="taches" />}>
                   <TachesModule />
+                </Suspense>
+              </ModuleGuard>
+            }
+          />
+          <Route
+            path="com/*"
+            element={
+              <ModuleGuard moduleId="com">
+                <Suspense fallback={<ModuleLoadingSpinner moduleId="com" />}>
+                  <ComModule />
                 </Suspense>
               </ModuleGuard>
             }

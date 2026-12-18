@@ -42,7 +42,9 @@ export const COLLECTIONS_A_REINITIALISER = [
   'gym_abonnements', 'gym_clients', 'gym_coachs', 'gym_factures', 'gym_forfaits', 'gym_params',
   'gym_pointages_coach', 'gym_presences', 'gym_seances', 'gym_banque', 'gym_reglements_partenaires',
   // ── Ressources humaines ─────────────────────────────────────────────────
-  'rh_employes', 'rh_presences'
+  'rh_employes', 'rh_presences',
+  // ── MAXI COM ────────────────────────────────────────────────────────────
+  'com_clients', 'com_annonces', 'com_demandes', 'com_config'
 ]
 
 // Collections d'identité : on y préserve UNIQUEMENT le compte de la personne
