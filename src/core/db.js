@@ -61,8 +61,12 @@ function protegerEcriture(nom, fn) {
       return Promise.reject(err)
     }
     // Droits accordés à ce compte sur un module précis (Utilisateurs, fiche d'accès) : créer, modifier, supprimer, chacun à part.
+    // EXCEPTION E-TACHES : outil collaboratif ouvert à tout le monde (confier, discuter, rendre compte). Le réglage par module ne doit
+    // JAMAIS empêcher de donner une tâche (sinon un compte mis « en lecture » sur ce module ne peut plus en confier). Seuls les rôles
+    // strictement en lecture seule (superviseur, partenaire) restent bloqués, par le garde ci-dessus. La suppression d'une tâche garde sa
+    // propre règle (removeItem : jamais un agent ; voir aussi peutSupprimerTache).
     const moduleCible = moduleDeCollection(collection)
-    if (role && moduleCible) {
+    if (role && moduleCible && moduleCible !== 'taches') {
       const droits = _lireDroits()
       const refus = (action) => {
         const err = new Error(`Votre accès à ce module ne permet pas de ${action} : demandez à l'administration.`)

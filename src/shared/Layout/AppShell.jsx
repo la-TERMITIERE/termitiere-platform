@@ -31,6 +31,9 @@ import { moduleEnLecture } from '../../core/roles'
 import RelanceTaches from '../../modules/taches/RelanceTaches'
 import { Eye } from 'lucide-react'
 import MotifSuppressionHost from '../MotifSuppressionHost'
+import { Neige, estPeriodeNoel } from '../../portal/Noel'
+
+const NOEL = estPeriodeNoel() // touche de Noël sur toute la plateforme pendant la période (décembre et 1er janvier)
 
 export default function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -63,6 +66,8 @@ export default function AppShell() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-[#faf6f5] dark:bg-[#15191c]">
+      {/* Touche de Noël : flocons et petits sapins sur toute la plateforme, derrière les menus et fenêtres, sans gêner les clics. */}
+      {NOEL && <Neige fixe />}
       {/* Alertes façon WhatsApp (bandeau + son) et demande d'autorisation système */}
       <AlertesHeadsUp />
       <ActiverAlertes />

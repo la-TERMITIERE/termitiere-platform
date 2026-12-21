@@ -9,6 +9,10 @@ import { icone3D } from '../utils/color'
 import DemandeAcces from './DemandeAcces'
 import BoutonPrevenezMoi from './BoutonPrevenezMoi'
 import { lireDemande, oublierDemande, statutDemande } from '../core/acces'
+import { Neige, estPeriodeNoel } from './Noel'
+
+// Vrai pendant la période de Noël : décor festif en plus, retiré tout seul après le 1er janvier.
+const NOEL = estPeriodeNoel()
 
 const ROUGE = '#BC3C31'
 const POLICE = "'Book Antiqua', 'Palatino Linotype', Palatino, 'URW Palladio L', Georgia, serif"
@@ -149,7 +153,11 @@ export default function Login() {
         {DECOR.map(({ I, x, y, t, d, r }, i) => (
           <I key={i} size={t} strokeWidth={1.6} className="lg-deco absolute text-[#BC3C31]/[0.14] dark:text-white/[0.08]" style={{ left: x, top: y, '--r': `${r}deg`, animationDelay: d }} />
         ))}
+        {NOEL && <Neige />}
       </div>
+
+      {/* Neige devant les cartes aussi : flocons et petits sapins bien visibles sur les pages de connexion. */}
+      {NOEL && <Neige fixe />}
 
       <div className="relative w-full max-w-md">
         {/* Logo + marque */}
@@ -254,8 +262,9 @@ export default function Login() {
               {!suivi && <>
               <p className="mt-6 text-base font-extrabold text-gray-800 dark:text-gray-100">Êtes-vous déjà sur la plateforme ?</p>
               <button type="button" onClick={() => setAUnCompte(true)}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-white/80 bg-white/60 py-3 text-sm font-extrabold text-gray-700 backdrop-blur-md transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#BC3C31]/30 dark:border-white/10 dark:bg-white/5 dark:text-gray-100">
-                <LogIn size={17} aria-hidden="true" /> Oui, me connecter
+                className="group relative mt-3 flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-2xl border border-white/80 bg-white/50 py-3.5 text-sm font-extrabold text-gray-800 shadow-[0_12px_26px_-16px_rgba(26,26,26,0.5),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-2px_6px_-2px_rgba(26,26,26,0.06)] backdrop-blur-xl backdrop-saturate-150 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white/70 hover:shadow-[0_18px_34px_-16px_rgba(188,60,49,0.4),inset_0_1px_0_rgba(255,255,255,0.95)] active:translate-y-0 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#BC3C31]/25 dark:border-white/10 dark:bg-white/[0.07] dark:text-gray-100 dark:hover:bg-white/[0.12]">
+                <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/70 to-transparent dark:from-white/10" />
+                <span className="relative flex items-center gap-2.5"><LogIn size={17} aria-hidden="true" className="text-[#BC3C31] transition-transform duration-300 group-hover:-translate-x-0.5" /> Oui, me connecter</span>
               </button>
 
               <p className="mb-2 mt-5 text-xs font-semibold text-gray-500 dark:text-gray-400">Pas encore ?</p>

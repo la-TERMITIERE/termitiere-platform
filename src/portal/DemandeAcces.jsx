@@ -1,11 +1,15 @@
 // Fenêtre « Demander un accès » de la page de connexion : un employé sans compte envoie sa demande à la RH, qui la valide (Info peut aussi la voir
 // et la valider). Tant que la RH n'a pas validé, la personne n'a aucun accès ; une fois validée, son compte existe (rôle Agent, E-TACHES) et
 // un message de bienvenue l'attend. Présentation en tuiles de verre (bento) ; à l'envoi, l'enveloppe se plie en avion de papier et s'envole.
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { X, Mail, Send, Loader2, CheckCircle2, TriangleAlert, UserPlus, User, LockKeyhole, AtSign, Phone, Briefcase, Lock, Eye, EyeOff, StickyNote } from 'lucide-react'
+import { X, Mail, Send, Loader2, CheckCircle2, TriangleAlert, UserPlus, User, LockKeyhole, AtSign, Phone, Briefcase, Lock, Eye, EyeOff, StickyNote, Info } from 'lucide-react'
 import { soumettreDemandeAcces } from '../core/acces'
 import BoutonPrevenezMoi from './BoutonPrevenezMoi'
+import { Neige, estPeriodeNoel } from './Noel'
+
+// Vrai pendant la période de Noël : flocons festifs dans la fenêtre, retirés tout seuls après le 1er janvier.
+const NOEL = estPeriodeNoel()
 
 const ROUGE = '#BC3C31'
 const TUILE = 'group relative rounded-3xl border border-white/80 bg-white/55 p-3 shadow-[0_10px_22px_-16px_rgba(26,26,26,0.4),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md transition-shadow focus-within:shadow-[0_14px_26px_-14px_rgba(188,60,49,0.45),inset_0_1px_0_rgba(255,255,255,0.95)]'
@@ -36,16 +40,40 @@ export default function DemandeAcces({ onClose }) {
   const [voir, setVoir] = useState(false)
   const [phase, setPhase] = useState('saisie') // 'saisie' | 'envoi' (enveloppe qui se plie) | 'vol' (l'avion part) | 'fait'
   const [erreur, setErreur] = useState('')
-  const maj = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  const maj = (k) => (e) => { if (erreur) setErreur(''); setF((x) => ({ ...x, [k]: e.target.value })) }
+  // L'identifiant se nettoie tout seul pendant la frappe : minuscules, accents retirés,
+  // espaces changés en points, caractères interdits supprimés. On NE retire PAS le point ou
+  // le tiret final pendant la frappe, sinon on ne pourrait plus taper « prenom.nom » (le point
+  // disparaîtrait aussitôt). Le point ou tiret de début/fin n'est retiré qu'à la sortie du champ
+  // et avant l'envoi, par finaliserLogin.
+  const nettoyerLogin = (v) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').replace(/[._-]{2,}/g, (m) => m[0])
+    .replace(/^[._-]+/, '').slice(0, 40)
+  const finaliserLogin = (v) => nettoyerLogin(v).replace(/[._-]+$/, '')
+  const majLogin = (e) => { if (erreur) setErreur(''); setF((x) => ({ ...x, login: nettoyerLogin(e.target.value) })) }
+  const finirLogin = () => setF((x) => ({ ...x, login: finaliserLogin(x.login) }))
   const occupe = phase === 'envoi' || phase === 'vol'
+  // Vrai dès qu'un champ visible contient quelque chose : on ne ferme pas la fenêtre par un clic
+  // à côté si l'utilisateur a déjà commencé, pour ne pas lui faire perdre sa saisie.
+  const rempli = !!(f.nom || f.prenom || f.login || f.telephone || f.poste || f.pass || f.confirmation || f.note)
+
+  // Échap ferme la fenêtre (sauf pendant l'envoi) et le défilement de la page derrière est bloqué.
+  useEffect(() => {
+    const surTouche = (e) => { if (e.key === 'Escape' && !occupe) onClose() }
+    document.addEventListener('keydown', surTouche)
+    const avant = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', surTouche); document.body.style.overflow = avant }
+  }, [occupe, onClose])
 
   function verifier() {
     if (f.nom.trim().length < 2) return 'Indiquez votre nom.'
     if (f.prenom.trim().length < 2) return 'Indiquez votre prénom.'
-    if (!/^[a-zA-Z0-9._-]{3,40}$/.test(f.login.trim())) return "L'identifiant doit faire 3 à 40 caractères : lettres, chiffres, point ou tiret, sans espace."
+    if (!/^[a-zA-Z0-9._-]{3,40}$/.test(finaliserLogin(f.login))) return "L'identifiant doit faire 3 à 40 caractères : lettres, chiffres, point ou tiret, sans espace."
     if (f.telephone.replace(/\D/g, '').length < 8) return 'Indiquez un numéro de téléphone valide.'
     if (f.poste.trim().length < 2) return 'Indiquez votre poste.'
     if (f.pass.length < 6) return 'Le mot de passe doit faire au moins 6 caractères.'
+    if (f.pass.length > 100) return 'Le mot de passe doit faire 100 caractères au plus.'
     if (f.pass !== f.confirmation) return 'Les deux mots de passe ne sont pas identiques.'
     return ''
   }
@@ -57,8 +85,10 @@ export default function DemandeAcces({ onClose }) {
     setErreur(probleme)
     if (probleme) return
     setPhase('envoi')
-    const res = await soumettreDemandeAcces({ nom: f.nom, prenom: f.prenom, login: f.login.trim(), telephone: f.telephone, poste: f.poste, note: f.note, pass: f.pass, site: f.site })
-    if (!res?.ok) { setPhase('saisie'); setErreur(res?.error || "L'envoi a échoué : réessayez."); return }
+    const res = await soumettreDemandeAcces({ nom: f.nom, prenom: f.prenom, login: finaliserLogin(f.login), telephone: f.telephone, poste: f.poste, note: f.note, pass: f.pass, site: f.site })
+    // Succès seulement si le serveur a bien enregistré (il renvoie un id). Sans id (ex. champ piège rempli
+    // par un remplissage automatique), on signale au lieu d'afficher un faux « Demande envoyée ».
+    if (!res?.ok || !res.id) { setPhase('saisie'); setErreur(res?.error || "L'envoi n'a pas abouti : réessayez."); return }
     if (animationsCoupees()) { setPhase('fait'); return }
     setPhase('vol')
     setTimeout(() => setPhase('fait'), 1150) // le temps que l'avion quitte l'écran
@@ -66,7 +96,7 @@ export default function DemandeAcces({ onClose }) {
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-gradient-to-br from-[#1A1A1A]/55 via-[#6B1A10]/35 to-[#BC3C31]/35 p-3 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="da-titre"
-      onMouseDown={(e) => { if (e.target === e.currentTarget && !occupe) onClose() }}>
+      onMouseDown={(e) => { if (e.target === e.currentTarget && !occupe && !rempli) onClose() }}>
       <style>{`
         @keyframes da-entree { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
         @keyframes da-tuile { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -90,10 +120,13 @@ export default function DemandeAcces({ onClose }) {
         @media (prefers-reduced-motion: reduce) { .da-panneau, .da-tuile, .da-plie, .da-coche { animation: none; } }
       `}</style>
 
-      <div className="da-panneau relative max-h-[92vh] w-full max-w-xl overflow-y-auto overflow-x-hidden rounded-[2rem] border border-white/70 bg-white/65 p-4 shadow-[0_30px_70px_-24px_rgba(120,30,20,0.55),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl backdrop-saturate-150 sm:p-5">
+      {/* Flocons de Noël derrière la fenêtre (sur le fond sombre), sans gêner la lecture des champs. */}
+      {NOEL && <Neige />}
+
+      <div className="da-panneau relative z-10 max-h-[92vh] w-full max-w-xl overflow-y-auto overflow-x-hidden rounded-[2rem] border border-white/70 bg-white/65 p-4 shadow-[0_30px_70px_-24px_rgba(120,30,20,0.55),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-2xl backdrop-saturate-150 sm:p-5">
         <span aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full opacity-40 blur-3xl" style={{ background: ROUGE }} />
         <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white/70 to-transparent" />
-        <button type="button" onClick={onClose} disabled={occupe} aria-label="Fermer" className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-white hover:text-gray-700 disabled:opacity-40">
+        <button type="button" onClick={onClose} disabled={phase === 'vol'} aria-label="Fermer" className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-white hover:text-gray-700 disabled:opacity-40">
           <X size={18} aria-hidden="true" />
         </button>
 
@@ -121,19 +154,25 @@ export default function DemandeAcces({ onClose }) {
 
             <div className="grid gap-2.5 sm:grid-cols-2">
               {[
-                ['da-nom', 'Nom', User, <input key="i" id="da-nom" className={CHAMP} value={f.nom} onChange={maj('nom')} autoComplete="family-name" placeholder="ex : DOSSOU" />],
-                ['da-prenom', 'Prénom', User, <input key="i" id="da-prenom" className={CHAMP} value={f.prenom} onChange={maj('prenom')} autoComplete="given-name" placeholder="ex : Mireille" />],
-                ['da-login', 'Identifiant souhaité', AtSign, <input key="i" id="da-login" className={CHAMP} value={f.login} onChange={maj('login')} autoComplete="username" autoCapitalize="none" placeholder="ex : prenom.nom" />],
-                ['da-tel', 'Téléphone', Phone, <input key="i" id="da-tel" className={CHAMP} value={f.telephone} onChange={maj('telephone')} inputMode="tel" autoComplete="tel" placeholder="ex : 90 00 00 00" />],
-                ['da-poste', 'Poste', Briefcase, <input key="i" id="da-poste" className={CHAMP} value={f.poste} onChange={maj('poste')} placeholder="ex : Agent de terrain" />]
+                ['da-nom', 'Nom', User, <input key="i" id="da-nom" className={CHAMP} value={f.nom} onChange={maj('nom')} maxLength={60} autoComplete="family-name" autoFocus placeholder="ex : DOSSOU" />],
+                ['da-prenom', 'Prénom', User, <input key="i" id="da-prenom" className={CHAMP} value={f.prenom} onChange={maj('prenom')} maxLength={60} autoComplete="given-name" placeholder="ex : Mireille" />],
+                ['da-login', 'Identifiant souhaité', AtSign, <input key="i" id="da-login" className={CHAMP} value={f.login} onChange={majLogin} onBlur={finirLogin} maxLength={40} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="text" aria-describedby="da-login-aide" placeholder="ex : prenom.nom" />],
+                ['da-tel', 'Téléphone', Phone, <input key="i" id="da-tel" className={CHAMP} value={f.telephone} onChange={maj('telephone')} maxLength={30} inputMode="tel" autoComplete="tel" placeholder="ex : 90 00 00 00" />],
+                ['da-poste', 'Poste', Briefcase, <input key="i" id="da-poste" className={CHAMP} value={f.poste} onChange={maj('poste')} maxLength={60} placeholder="ex : Agent de terrain" />]
               ].map(([id, label, icone, champ], i) => (
                 <div key={id} className={`da-tuile ${id === 'da-poste' ? 'sm:col-span-2' : ''}`} style={{ animationDelay: `${60 + i * 45}ms` }}>
                   <Champ id={id} label={label} icone={icone}>{champ}</Champ>
+                  {id === 'da-login' && (
+                    <p id="da-login-aide" className="mt-2 flex items-start gap-2 rounded-2xl border border-[#BC3C31]/20 bg-[#BC3C31]/[0.07] px-3 py-2 text-xs font-semibold leading-snug text-gray-700">
+                      <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-[#BC3C31]" />
+                      <span>Ce sera votre identifiant de connexion. En minuscules, sans espace ni accent : il se met en forme tout seul (ex. « prenom.nom »).</span>
+                    </p>
+                  )}
                 </div>
               ))}
               <div className="da-tuile" style={{ animationDelay: '290ms' }}>
                 <Champ id="da-pass" label="Mot de passe souhaité" icone={Lock}>
-                  <input id="da-pass" type={voir ? 'text' : 'password'} className={`${CHAMP} !pr-11`} value={f.pass} onChange={maj('pass')} autoComplete="new-password" placeholder="6 caractères au moins" />
+                  <input id="da-pass" type={voir ? 'text' : 'password'} className={`${CHAMP} !pr-11`} value={f.pass} onChange={maj('pass')} maxLength={100} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="6 caractères au moins" />
                   <button type="button" onClick={() => setVoir((v) => !v)} aria-label={voir ? 'Masquer les mots de passe' : 'Afficher les mots de passe'} aria-pressed={voir}
                     className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl text-gray-400 hover:bg-white/80 hover:text-gray-700">
                     {voir ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
@@ -142,7 +181,7 @@ export default function DemandeAcces({ onClose }) {
               </div>
               <div className="da-tuile" style={{ animationDelay: '335ms' }}>
                 <Champ id="da-conf" label="Confirmer le mot de passe" icone={LockKeyhole}>
-                  <input id="da-conf" type={voir ? 'text' : 'password'} className={CHAMP} value={f.confirmation} onChange={maj('confirmation')} autoComplete="new-password" placeholder="Retapez le mot de passe" />
+                  <input id="da-conf" type={voir ? 'text' : 'password'} className={CHAMP} value={f.confirmation} onChange={maj('confirmation')} maxLength={100} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Retapez le mot de passe" />
                 </Champ>
               </div>
               <div className="da-tuile sm:col-span-2" style={{ animationDelay: '380ms' }}>
