@@ -5,14 +5,23 @@ import { pushSupported, abonnementDeLAppareil } from './push'
 
 async function appeler(corps, jeton) {
   let res
+  // Délai maximal : sans réponse au bout de 25 s (connexion lente, serveur muet), on abandonne
+  // proprement au lieu de laisser l'écran bloqué sur « Envoi en cours ».
+  const stop = new AbortController()
+  const minuteur = setTimeout(() => stop.abort(), 25000)
   try {
     res = await fetch('/.netlify/functions/acces', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}) },
-      body: JSON.stringify(corps)
+      body: JSON.stringify(corps),
+      signal: stop.signal
     })
-  } catch {
-    return { ok: false, error: "Impossible de joindre le serveur : vérifiez votre connexion et réessayez." }
+  } catch (e) {
+    return { ok: false, error: e?.name === 'AbortError'
+      ? 'Le serveur met trop de temps à répondre : réessayez.'
+      : "Impossible de joindre le serveur : vérifiez votre connexion et réessayez." }
+  } finally {
+    clearTimeout(minuteur)
   }
   let data = null
   try { data = await res.json() } catch { /* réponse vide */ }

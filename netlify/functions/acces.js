@@ -16,7 +16,8 @@
 //   - le mot de passe est haché (PBKDF2 salé) dès la réception ; le hash va dans `demandes_acces_secret`, jamais lisible par la RH ;
 //   - une demande approuvée crée un compte avec le rôle « agent » et le SEUL module E-TACHES ;
 //   - le rôle Info n'est jamais attribuable ici ;
-//   - limite de 5 demandes par adresse et par heure, champ piège « site » contre les robots.
+//   - limite par adresse et par heure (posée par transaction, donc étanche aux envois parallèles),
+//     plafond global de demandes en attente, réservation d'identifiant contre le squat, et champ piège « site » contre les robots.
 import { webcrypto } from 'node:crypto'
 import webpush from 'web-push'
 import { initializeApp, cert, getApps } from 'firebase-admin/app'
@@ -27,7 +28,8 @@ const DB_URL = process.env.VITE_FIREBASE_DATABASE_URL || 'https://max-agro-83baf
 const PBKDF2_ITER = 100000
 const ROLES_DECIDEURS = ['rh', 'info'] // qui peut approuver ou refuser
 const MODULES_PAR_DEFAUT = ['taches']  // accès d'un nouveau compte
-const MAX_PAR_HEURE = 5
+const MAX_PAR_HEURE = 25        // essais par adresse et par heure (un bureau entier partage souvent une seule adresse)
+const MAX_EN_ATTENTE = 300      // plafond global de demandes en attente, contre l'inondation
 // Services de notification des navigateurs : le serveur n'envoie nulle part ailleurs (l'adresse vient d'un visiteur anonyme).
 const SERVICES_PUSH = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/
 function abonnementValide(a) {
@@ -123,7 +125,7 @@ async function soumettre(event, body) {
   const nomFamille = texte(body.nom, 60)
   const prenom = texte(body.prenom, 60)
   const nom = `${nomFamille} ${prenom}`.trim() // forme d'affichage de la plateforme : NOM Prénom
-  const login = texte(body.login, 40)
+  const login = texte(body.login, 40).toLowerCase() // même casse que le formulaire : évite deux comptes « directeur » et « Directeur »
   const telephone = texte(body.telephone, 30)
   const poste = texte(body.poste, 60)
   const note = texte(body.note, 300)
@@ -136,33 +138,56 @@ async function soumettre(event, body) {
   if (pass.length < 6 || pass.length > 100) return reponse(200, { ok: false, error: 'Le mot de passe doit faire au moins 6 caractères.' })
 
   const db = getDatabase()
-  const ip = event.headers['x-nf-client-connection-ip'] || (event.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'inconnue'
-  const cleIp = (await sha256Hex(ip)).slice(0, 24)
   const maintenant = Date.now()
 
-  // Limite par adresse (stockée sous forme hachée).
+  // Adresse du visiteur : seul l'en-tête Netlify est fiable (les autres se falsifient). Les IPv6 sont
+  // regroupées sur leur /64, pour qu'un même abonné ne contourne pas la limite en changeant d'adresse.
+  const ipBrute = event.headers['x-nf-client-connection-ip'] || ''
+  const ip = ipBrute.includes(':') ? ipBrute.split(':').slice(0, 4).join(':') : ipBrute
+  const cleIp = ip ? (await sha256Hex(ip)).slice(0, 24) : 'sans-ip'
+
+  // Limite par adresse, posée par une TRANSACTION atomique : même en envoyant 50 requêtes en même temps,
+  // le compteur reste juste. Un créneau est consommé à chaque essai (réussi ou non), ce qui coupe aussi
+  // l'énumération d'identifiants. Clé et compteur sont stockés hachés.
   const refLimite = db.ref(`tp/demandes_acces_limite/${cleIp}`)
-  const lim = (await refLimite.once('value')).val() || { debut: maintenant, n: 0 }
-  const frais = maintenant - lim.debut > 3600 * 1000 ? { debut: maintenant, n: 0 } : lim
-  if (frais.n >= MAX_PAR_HEURE) return reponse(429, { ok: false, error: 'Trop de demandes depuis cette connexion : réessayez plus tard.' })
+  const resLimite = await refLimite.transaction((cur) => {
+    if (!cur || maintenant - (cur.debut || 0) > 3600 * 1000) return { debut: maintenant, n: 1 }
+    if (cur.n >= MAX_PAR_HEURE) return undefined // abandon : trop de demandes sur cette heure
+    return { debut: cur.debut, n: cur.n + 1 }
+  })
+  if (!resLimite.committed) return reponse(429, { ok: false, error: 'Trop de demandes depuis cette connexion : réessayez plus tard.' })
 
-  // L'identifiant ne doit pas déjà exister (compte ou demande en attente).
+  // Plafond global : si trop de demandes attendent déjà, on refuse poliment plutôt que de se laisser inonder.
+  const enAttente = (await db.ref('tp/demandes_acces').orderByChild('statut').equalTo('en_attente').once('value')).numChildren()
+  if (enAttente >= MAX_EN_ATTENTE) return reponse(429, { ok: false, error: 'Trop de demandes en attente en ce moment : réessayez plus tard.' })
+
+  // L'identifiant ne doit pas déjà appartenir à un compte.
+  const cle = cleDeLogin(login)
   const dejaCompte = (await db.ref('tp/users').orderByChild('login').equalTo(login).limitToFirst(1).once('value')).exists()
-  if (dejaCompte || (await db.ref(`tp/users/${cleDeLogin(login)}`).once('value')).exists()) {
-    return reponse(200, { ok: false, error: 'Cet identifiant existe déjà : choisissez-en un autre.' })
-  }
-  const demandes = (await db.ref('tp/demandes_acces').orderByChild('login').equalTo(login).once('value')).val() || {}
-  if (Object.values(demandes).some((d) => d.statut === 'en_attente')) {
-    return reponse(200, { ok: false, error: 'Une demande est déjà en attente avec cet identifiant.' })
-  }
+    || (await db.ref(`tp/users/${cle}`).once('value')).exists()
+  if (dejaCompte) return reponse(200, { ok: false, error: 'Cet identifiant existe déjà : choisissez-en un autre.' })
 
-  const salt = randomSaltHex()
-  const passHash = await pbkdf2(pass, salt)
+  // Réservation ATOMIQUE de l'identifiant : empêche deux demandes simultanées sur le même identifiant
+  // (course) et le squat d'un identifiant déjà en attente. Libérée quand la RH décide (voir decider()).
   const ref = db.ref('tp/demandes_acces').push()
-  await ref.set({ nom, nomFamille, prenom, login, telephone, poste, note, statut: 'en_attente', creeLe: maintenant, createdAt: maintenant })
+  const resResa = await db.ref(`tp/demandes_acces_login/${cle}`).transaction((cur) => (cur ? undefined : { id: ref.key, login, creeLe: maintenant }))
+  if (!resResa.committed) return reponse(200, { ok: false, error: 'Une demande est déjà en attente avec cet identifiant : choisissez-en un autre ou patientez.' })
+
   const suivi = bytesToHex(webcrypto.getRandomValues(new Uint8Array(24)))
-  await db.ref(`tp/demandes_acces_secret/${ref.key}`).set({ salt, passHash, suivi: await sha256Hex(suivi) })
-  await refLimite.set({ debut: frais.debut, n: frais.n + 1 })
+  try {
+    const salt = randomSaltHex()
+    const passHash = await pbkdf2(pass, salt)
+    // Écriture atomique de la demande ET de son secret : sans cela, un échec entre les deux laissait
+    // une demande sans mot de passe (que la RH ne pouvait pas approuver et que l'utilisateur ne pouvait pas refaire).
+    await db.ref().update({
+      [`tp/demandes_acces/${ref.key}`]: { nom, nomFamille, prenom, login, telephone, poste, note, statut: 'en_attente', creeLe: maintenant, createdAt: maintenant },
+      [`tp/demandes_acces_secret/${ref.key}`]: { salt, passHash, suivi: await sha256Hex(suivi) }
+    })
+  } catch (e) {
+    // Si l'écriture échoue, on libère l'identifiant réservé pour ne pas le bloquer pour toujours.
+    await db.ref(`tp/demandes_acces_login/${cle}`).remove().catch(() => {})
+    throw e
+  }
 
   // Alerte dans la cloche de la RH, qui valide (même forme que src/core/notify.js). Info voit les demandes sans être dans le circuit.
   try {
@@ -212,6 +237,7 @@ async function decider(event, body) {
     const motif = texte(body.motif, 300)
     if (motif.length < 3) return reponse(200, { ok: false, error: 'Justifiez le refus : le motif est obligatoire.' })
     await refDemande.update({ statut: 'refusee', motif, ...decideur })
+    await db.ref(`tp/demandes_acces_login/${cleDeLogin(demande.login)}`).remove().catch(() => {}) // identifiant de nouveau libre
     const code = (await db.ref(`tp/demandes_acces_secret/${id}/suivi`).once('value')).val()
     await db.ref(`tp/demandes_acces_secret/${id}`).set(code ? { suivi: code } : null)
     await informerRh("⛔ Demande d'accès refusée", `${demande.nom} (${demande.login}) : refusée par ${decideur.decidePar}. Motif : ${motif}`)
@@ -233,6 +259,7 @@ async function decider(event, body) {
     bienvenue: true // message de bienvenue affiché à la première connexion (puis effacé par la personne elle-même)
   })
   await refDemande.update({ statut: 'approuvee', uidCree: cle, ...decideur })
+  await db.ref(`tp/demandes_acces_login/${cle}`).remove().catch(() => {}) // réservation levée : le compte existe désormais
   await db.ref(`tp/demandes_acces_secret/${id}`).set(secret.suivi ? { suivi: secret.suivi } : null)
   const prevenu = await prevenirAppareil(secret.push, demande)
   // Message de bienvenue dans la cloche du nouveau compte, et la RH informée.
