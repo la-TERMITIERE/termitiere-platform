@@ -2,7 +2,7 @@
 // Les secteurs d'activité du client sont une liste propre au module (un client appartient
 // à un secteur de l'entreprise). Couleurs alignées sur la charte des modules.
 
-export const COULEUR_COM = '#db2777'
+export const COULEUR_COM = '#C8114E'
 
 // Secteurs d'activité auxquels un client peut être rattaché.
 export const SECTEURS_COM = [
@@ -13,7 +13,7 @@ export const SECTEURS_COM = [
   { id: 'foncier',     label: 'FONCIER',          color: '#059669' },
   { id: 'garderie',    label: 'GARDERIE',         color: '#E8390E' },
   { id: 'gym',         label: 'MAXI-GYM',         color: '#E8850F' },
-  { id: 'com',         label: 'MAXI COM',         color: '#db2777' },
+  { id: 'com',         label: 'MAXI COM',         color: '#C8114E' },
   { id: 'cosmetique',  label: 'MAXI COSMÉTIQUE',  color: '#c026d3' },
   { id: 'termitiere',  label: 'LA TERMITIÈRE',    color: '#BC3C31' },
   { id: 'autre',       label: 'AUTRE SECTEUR',    color: '#78716c' }

@@ -62,9 +62,10 @@ export default function Dashboard() {
   return (
     <div className="space-y-5">
       {/* En-tête en verre teinté */}
-      <div className="relative flex flex-wrap items-center gap-4 overflow-hidden rounded-3xl p-5 text-white shadow-[0_18px_36px_-16px_rgba(0,0,0,0.5)]"
+      <div className="relative flex flex-wrap items-center gap-4 overflow-hidden rounded-[2rem] p-5 text-white shadow-[0_18px_36px_-16px_rgba(0,0,0,0.5)]"
         style={{ background: `linear-gradient(135deg, ${COULEUR_COM}e6 0%, #1A1A1Ad9 100%)` }}>
         <div className="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full opacity-25" style={{ background: 'radial-gradient(circle, #ffffff 0%, transparent 70%)' }} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />
         <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md ring-1 ring-white/25">
           <Megaphone size={28} />
         </div>

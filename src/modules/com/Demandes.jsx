@@ -66,26 +66,36 @@ export default function Demandes() {
 
   return (
     <div className="space-y-4">
-      <div className="relative flex flex-wrap items-center gap-4 overflow-hidden rounded-3xl p-4 text-white shadow-[0_14px_24px_-12px_rgba(0,0,0,0.45)]"
+      <div className="relative overflow-hidden rounded-[2rem] p-4 text-white shadow-[0_16px_32px_-16px_rgba(0,0,0,0.5)]"
         style={{ background: `linear-gradient(135deg, ${COULEUR_COM}e6 0%, #1A1A1Ad9 100%)` }}>
-        <div style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
-          <Inbox size={28} color="white" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold">Demandes</h2>
-          <p className="text-sm text-white/80">{(demandes || []).length} demande(s)</p>
-        </div>
-        <ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Rechercher une demande…" />
-      </div>
+        <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full opacity-25" style={{ background: 'radial-gradient(circle, #ffffff 0%, transparent 70%)' }} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />
 
-      <div className="flex flex-wrap items-end gap-3">
-        <FormGroup label="Statut" className="mb-0 w-44">
-          <Select value={filtreStatut} onChange={(e) => setFiltreStatut(e.target.value)}>
+        <div className="relative flex flex-wrap items-center gap-3">
+          <div style={{ width: 48, height: 48, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
+            <Inbox size={22} color="white" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-extrabold">Demandes</h2>
+            <p className="text-sm text-white/80">{(demandes || []).length} demande(s)</p>
+          </div>
+          <ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Rechercher une demande…" />
+        </div>
+
+        <div className="relative mt-3 flex flex-wrap items-end gap-2">
+          <select value={filtreStatut} onChange={(e) => setFiltreStatut(e.target.value)}
+            className="w-full rounded-xl border border-white/25 bg-white/15 px-3 py-1.5 text-sm font-semibold text-white backdrop-blur-md transition hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/40 sm:w-48 [&>option]:text-gray-800">
             <option value="">Tous les statuts</option>
             {STATUTS_DEMANDE.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </Select>
-        </FormGroup>
-        {peutEcrire && <Button className="ml-auto" onClick={() => setModal({ data: demandeVide(), id: null })}><Plus size={16} />Nouvelle demande</Button>}
+          </select>
+          {peutEcrire && (
+            <button type="button" onClick={() => setModal({ data: demandeVide(), id: null })}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-white/90 px-3.5 py-1.5 text-sm font-bold shadow-sm backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-white"
+              style={{ color: COULEUR_COM }}>
+              <Plus size={15} />Nouvelle demande
+            </button>
+          )}
+        </div>
       </div>
 
       <Card className="p-0">

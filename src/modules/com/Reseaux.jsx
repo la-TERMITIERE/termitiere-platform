@@ -44,14 +44,18 @@ export default function Reseaux() {
 
   return (
     <div className="space-y-5">
-      <div className="relative flex flex-wrap items-center gap-4 overflow-hidden rounded-3xl p-4 text-white shadow-[0_14px_24px_-12px_rgba(0,0,0,0.45)]"
+      <div className="relative overflow-hidden rounded-[2rem] p-4 text-white shadow-[0_16px_32px_-16px_rgba(0,0,0,0.5)]"
         style={{ background: `linear-gradient(135deg, ${COULEUR_COM}e6 0%, #1A1A1Ad9 100%)` }}>
-        <div style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
-          <Share2 size={28} color="white" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold">Réseaux sociaux</h2>
-          <p className="text-sm text-white/80">Abonnés et engagement réels (Facebook, Instagram)</p>
+        <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full opacity-25" style={{ background: 'radial-gradient(circle, #ffffff 0%, transparent 70%)' }} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />
+        <div className="relative flex flex-wrap items-center gap-3">
+          <div style={{ width: 48, height: 48, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
+            <Share2 size={22} color="white" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-extrabold">Réseaux sociaux</h2>
+            <p className="text-sm text-white/80">Abonnés et engagement réels (Facebook, Instagram)</p>
+          </div>
         </div>
       </div>
 
@@ -84,7 +88,7 @@ export default function Reseaux() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <TuileKPI className="sm:col-span-2" titre="Abonnés" valeur={d.abonnes} sousTitre={d.nom} icon={Users} accent={couleur} />
                 <TuileKPI titre="Publications" valeur={d.publications} icon={Share2} accent="#0284c7" />
-                <TuileKPI titre="Engagement" valeur={d.engagementTotal} sousTitre="10 derniers posts" icon={Heart} accent="#db2777" />
+                <TuileKPI titre="Engagement" valeur={d.engagementTotal} sousTitre="10 derniers posts" icon={Heart} accent="#C8114E" />
               </div>
 
               <Card title="Dernières publications" className="p-0">

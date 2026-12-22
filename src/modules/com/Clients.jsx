@@ -153,40 +153,61 @@ export default function Clients() {
 
   return (
     <div className="space-y-4">
-      <div className="relative flex flex-wrap items-center gap-4 overflow-hidden rounded-3xl p-4 text-white shadow-[0_14px_24px_-12px_rgba(0,0,0,0.45)]"
+      <div className="relative overflow-hidden rounded-[2rem] p-4 text-white shadow-[0_16px_32px_-16px_rgba(0,0,0,0.5)]"
         style={{ background: `linear-gradient(135deg, ${COULEUR_COM}e6 0%, #1A1A1Ad9 100%)` }}>
-        <div style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
-          <Users size={28} color="white" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold">Clients</h2>
-          <p className="text-sm text-white/80">{(clients || []).length} client(s) : {nbNouveaux} nouveau(x) ce mois</p>
-        </div>
-        <ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Rechercher un client…" />
-      </div>
+        {/* Reflets glassmorphism */}
+        <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full opacity-25" style={{ background: 'radial-gradient(circle, #ffffff 0%, transparent 70%)' }} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />
 
-      <div className="flex flex-wrap items-end gap-3">
-        <FormGroup label="Secteur" className="mb-0 w-48">
-          <Select value={filtreSecteur} onChange={(e) => setFiltreSecteur(e.target.value)}>
-            <option value="">Tous les secteurs</option>
-            {SECTEURS_COM.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </Select>
-        </FormGroup>
-        <FormGroup label="Catégorie" className="mb-0 w-40">
-          <Select value={filtreCategorie} onChange={(e) => setFiltreCategorie(e.target.value)}>
-            <option value="">Toutes</option>
-            {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </Select>
-        </FormGroup>
-        <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={exporterCsv}><Download size={16} />Exporter</Button>
-          {peutEcrire && (
-            <label>
-              <input type="file" accept=".csv,text/csv" className="hidden" onChange={importerCsv} />
-              <span className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-bold text-gray-700 transition-colors hover:bg-gray-50"><Upload size={16} />Importer</span>
-            </label>
-          )}
-          {peutEcrire && <Button onClick={() => setModal({ data: clientVide(), id: null })}><Plus size={16} />Nouveau client</Button>}
+        {/* Ligne 1 : identité + recherche */}
+        <div className="relative flex flex-wrap items-center gap-3">
+          <div style={{ width: 48, height: 48, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
+            <Users size={22} color="white" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-extrabold">Clients</h2>
+            <p className="text-sm text-white/80">{(clients || []).length} client(s) : {nbNouveaux} nouveau(x) ce mois</p>
+          </div>
+          <ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Rechercher un client…" />
+        </div>
+
+        {/* Ligne 2 : filtres + actions, en verre dépoli (compact) */}
+        <div className="relative mt-3 flex flex-wrap items-end gap-2">
+          <div className="min-w-[138px] flex-1 sm:flex-none">
+            <label className="mb-1 block text-xs font-semibold text-white/80">Secteur</label>
+            <select value={filtreSecteur} onChange={(e) => setFiltreSecteur(e.target.value)}
+              className="w-full rounded-xl border border-white/25 bg-white/15 px-3 py-1.5 text-sm font-semibold text-white backdrop-blur-md outline-none transition focus:border-white/50 focus:bg-white/25 sm:w-48 [&>option]:text-gray-800">
+              <option value="">Tous les secteurs</option>
+              {SECTEURS_COM.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
+          </div>
+          <div className="min-w-[118px] flex-1 sm:flex-none">
+            <label className="mb-1 block text-xs font-semibold text-white/80">Catégorie</label>
+            <select value={filtreCategorie} onChange={(e) => setFiltreCategorie(e.target.value)}
+              className="w-full rounded-xl border border-white/25 bg-white/15 px-3 py-1.5 text-sm font-semibold text-white backdrop-blur-md outline-none transition focus:border-white/50 focus:bg-white/25 sm:w-40 [&>option]:text-gray-800">
+              <option value="">Toutes</option>
+              {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          </div>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <button type="button" onClick={exporterCsv}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-3.5 py-1.5 text-sm font-bold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-white/20">
+              <Download size={15} />Exporter
+            </button>
+            {peutEcrire && (
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-3.5 py-1.5 text-sm font-bold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-white/20">
+                <input type="file" accept=".csv,text/csv" className="hidden" onChange={importerCsv} />
+                <Upload size={15} />Importer
+              </label>
+            )}
+            {peutEcrire && (
+              <button type="button" onClick={() => setModal({ data: clientVide(), id: null })}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/90 px-3.5 py-1.5 text-sm font-bold shadow-sm backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-white"
+                style={{ color: COULEUR_COM }}>
+                <Plus size={15} />Nouveau client
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

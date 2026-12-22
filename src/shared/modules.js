@@ -134,7 +134,8 @@ export const MODULES = [
     description: 'Communication, clients & visibilité numérique',
     icon: Megaphone,
     emoji: '📣',
-    color: '#db2777',
+    color: '#C8114E',
+    logo: '/logo_maxicom.png',
     path: '/com',
     statut: 'actif'
   }

@@ -73,22 +73,26 @@ export default function Analytics() {
 
   return (
     <div className="space-y-5">
-      <div className="relative flex flex-wrap items-center gap-4 overflow-hidden rounded-3xl p-4 text-white shadow-[0_14px_24px_-12px_rgba(0,0,0,0.45)]"
+      <div className="relative overflow-hidden rounded-[2rem] p-4 text-white shadow-[0_16px_32px_-16px_rgba(0,0,0,0.5)]"
         style={{ background: `linear-gradient(135deg, ${COULEUR_COM}e6 0%, #1A1A1Ad9 100%)` }}>
-        <div style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
-          <Globe size={28} color="white" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold">Statistiques des sites web</h2>
-          <p className="text-sm text-white/80">Données réelles Google Analytics 4</p>
-        </div>
-        {tempsReel && (
-          <div className="rounded-2xl bg-white/15 px-4 py-2 text-center backdrop-blur-md">
-            <p className="flex items-center gap-1.5 text-xs text-white/80"><Activity size={13} /> En direct</p>
-            <p className="text-2xl font-extrabold">{tempsReel.actifs}</p>
-            <p className="text-[11px] text-white/70">visiteur(s) actif(s)</p>
+        <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full opacity-25" style={{ background: 'radial-gradient(circle, #ffffff 0%, transparent 70%)' }} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />
+        <div className="relative flex flex-wrap items-center gap-3">
+          <div style={{ width: 48, height: 48, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
+            <Globe size={22} color="white" />
           </div>
-        )}
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-extrabold">Statistiques des sites web</h2>
+            <p className="text-sm text-white/80">Données réelles Google Analytics 4</p>
+          </div>
+          {tempsReel && (
+            <div className="rounded-2xl bg-white/15 px-4 py-2 text-center backdrop-blur-md">
+              <p className="flex items-center gap-1.5 text-xs text-white/80"><Activity size={13} /> En direct</p>
+              <p className="text-2xl font-extrabold">{tempsReel.actifs}</p>
+              <p className="text-[11px] text-white/70">visiteur(s) actif(s)</p>
+            </div>
+          )}
+        </div>
       </div>
 
       {sites.length === 0 ? (

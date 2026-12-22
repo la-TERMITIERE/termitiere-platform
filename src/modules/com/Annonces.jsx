@@ -63,22 +63,34 @@ export default function Annonces() {
 
   return (
     <div className="space-y-4">
-      <div className="relative flex flex-wrap items-center gap-4 overflow-hidden rounded-3xl p-4 text-white shadow-[0_14px_24px_-12px_rgba(0,0,0,0.45)]"
+      <div className="relative overflow-hidden rounded-[2rem] p-4 text-white shadow-[0_16px_32px_-16px_rgba(0,0,0,0.5)]"
         style={{ background: `linear-gradient(135deg, ${COULEUR_COM}e6 0%, #1A1A1Ad9 100%)` }}>
-        <div style={{ width: 64, height: 64, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
-          <Megaphone size={28} color="white" />
+        <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full opacity-25" style={{ background: 'radial-gradient(circle, #ffffff 0%, transparent 70%)' }} />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />
+
+        <div className="relative flex flex-wrap items-center gap-3">
+          <div style={{ width: 48, height: 48, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, ...icone3D(COULEUR_COM) }}>
+            <Megaphone size={22} color="white" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-extrabold">Annonces</h2>
+            <p className="text-sm text-white/80">{(annonces || []).length} annonce(s)</p>
+          </div>
+          <ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Rechercher une annonce…" />
         </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-extrabold">Annonces</h2>
-          <p className="text-sm text-white/80">{(annonces || []).length} annonce(s)</p>
-        </div>
-        <ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Rechercher une annonce…" />
+
+        {peutEcrire && (
+          <div className="relative mt-3 flex justify-end">
+            <button type="button" onClick={() => setModal({ data: annonceVide(), id: null })}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/90 px-3.5 py-1.5 text-sm font-bold shadow-sm backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-white"
+              style={{ color: COULEUR_COM }}>
+              <Plus size={15} />Nouvelle annonce
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-gray-500">Les annonces publiées s'afficheront sur les sites vitrines une fois ceux-ci reliés (Phase 3).</p>
-        {peutEcrire && <Button onClick={() => setModal({ data: annonceVide(), id: null })}><Plus size={16} />Nouvelle annonce</Button>}
-      </div>
+      <p className="text-sm text-gray-500">Les annonces publiées s'afficheront sur les sites vitrines une fois ceux-ci reliés (Phase 3).</p>
 
       <Card className="p-0">
         <Table searchBy={['titre', 'description', 'site']} searchQuery={recherche}
