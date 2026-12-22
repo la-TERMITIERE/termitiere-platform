@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 72" fill="none">
+  <!-- 2 cadeaux sous le sapin gauche -->
+  <rect x="12" y="60" width="13" height="10" rx="1.4" fill="#d64541"/>
+  <rect x="17.8" y="60" width="1.8" height="10" fill="#ffe08a"/>
+  <path d="M18.7 60 q-2.6 -3.5 -4.4 -.9 q1.8 1.8 4.4 .9 q2.6 -3.5 4.4 -.9 q-1.8 1.8 -4.4 .9 z" fill="#ffe08a"/>
+  <rect x="27" y="62" width="11" height="8" rx="1.4" fill="#3b7dd8"/>
+  <rect x="31.8" y="62" width="1.8" height="8" fill="#ffffff"/>
+  <!-- 2 cadeaux sous le sapin droit -->
+  <rect x="106" y="60" width="13" height="10" rx="1.4" fill="#3b7dd8"/>
+  <rect x="111.8" y="60" width="1.8" height="10" fill="#ffffff"/>
+  <path d="M112.7 60 q-2.6 -3.5 -4.4 -.9 q1.8 1.8 4.4 .9 q2.6 -3.5 4.4 -.9 q-1.8 1.8 -4.4 .9 z" fill="#ffffff"/>
+  <rect x="121" y="62" width="11" height="8" rx="1.4" fill="#2f8f43"/>
+  <rect x="125.8" y="62" width="1.8" height="8" fill="#e6413a"/>
+</svg>

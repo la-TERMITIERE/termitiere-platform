@@ -31,7 +31,7 @@ import { moduleEnLecture } from '../../core/roles'
 import RelanceTaches from '../../modules/taches/RelanceTaches'
 import { Eye } from 'lucide-react'
 import MotifSuppressionHost from '../MotifSuppressionHost'
-import { Neige, estPeriodeNoel } from '../../portal/Noel'
+import { estPeriodeNoel } from '../../portal/Noel'
 
 const NOEL = estPeriodeNoel() // touche de Noël sur toute la plateforme pendant la période (décembre et 1er janvier)
 
@@ -65,9 +65,9 @@ export default function AppShell() {
   if (voletInterdit) return <Navigate to={moduleCourant.path} replace />
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-[#faf6f5] dark:bg-[#15191c]">
-      {/* Touche de Noël : flocons et petits sapins sur toute la plateforme, derrière les menus et fenêtres, sans gêner les clics. */}
-      {NOEL && <Neige fixe />}
+    <div className={`flex h-dvh overflow-hidden bg-[#faf6f5] dark:bg-[#15191c]${NOEL ? ' noel-on' : ''}`}>
+      {/* Touche de Noël : neige + sapins + bonhomme UNIQUEMENT dans les bandes d'en-tête (voir src/portal/noel.css),
+          activée par la classe noel-on. Plus de flocons sur toute la page. */}
       {/* Alertes façon WhatsApp (bandeau + son) et demande d'autorisation système */}
       <AlertesHeadsUp />
       <ActiverAlertes />

@@ -1,0 +1,114 @@
+/*
+ * Décor de Noël des bandes d'en-tête (actif via la classe .noel-on posée sur la coque).
+ * Derrière le verre : neige qui descend + icônes de Noël très discrètes.
+ * Au sol (FIXE, aucune animation) :
+ *   - accueil (rounded-[2rem]) = un gros sapin + bonhomme + cadeaux, ET des sapins translucides suspendus en haut ;
+ *   - autres bandes (rounded-3xl) = deux sapins bien écartés, chacun son petit bonhomme + cadeaux.
+ * Dans le ciel : le Père Noël + traîneau + rennes + vent traversent, PUIS les cadeaux apparaissent au pied des sapins.
+ * Tout est en arrière-plan (z-index:-1), derrière le texte, et ne gêne aucun clic.
+ * Cible : overflow-hidden + p-4 + text-white + (rounded-3xl ou rounded-[2rem]).
+ */
+
+.noel-on .overflow-hidden.p-4.text-white:is(.rounded-3xl, .rounded-\[2rem\]) {
+  position: relative;
+  isolation: isolate;
+}
+
+/* ===== Fond derrière le verre : neige + icônes de Noël discrètes ===== */
+.noel-on .overflow-hidden.p-4.text-white:is(.rounded-3xl, .rounded-\[2rem\])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle 1.7px at 15px 10px, #fff 97%, transparent 100%),
+    radial-gradient(circle 1.4px at 55px 30px, rgba(255,255,255,0.9) 97%, transparent 100%),
+    radial-gradient(circle 1.2px at 90px 18px, rgba(255,255,255,0.75) 97%, transparent 100%),
+    radial-gradient(circle 1.5px at 130px 44px, rgba(255,255,255,0.85) 97%, transparent 100%),
+    radial-gradient(circle 1.1px at 35px 52px, rgba(255,255,255,0.7) 97%, transparent 100%),
+    url('/noel-icones.svg');
+  background-size: 110px 130px, 150px 170px, 90px 150px, 170px 200px, 70px 120px, 96px 96px;
+  background-repeat: repeat;
+  animation: noel-bande-neige 7s linear infinite;
+  opacity: 0.85;
+}
+
+/* Seuls les 5 fonds de neige descendent ; la trame d'icônes (6e fond) reste fixe en arrière-plan. */
+@keyframes noel-bande-neige {
+  from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; }
+  to   { background-position: 0 130px, 0 170px, 0 150px, 0 200px, 0 120px, 0 0; }
+}
+
+/* ===== Couche décor animée (Père Noël, cadeaux, sol, suspendus) ===== */
+.noel-on .overflow-hidden.p-4.text-white:is(.rounded-3xl, .rounded-\[2rem\])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.95;
+  animation: noel-traineau 15s linear infinite;
+}
+
+/* Autres bandes : 3 fonds = traîneau, cadeaux, sol (deux sapins + petits bonhommes). */
+.noel-on .overflow-hidden.p-4.text-white.rounded-3xl::after {
+  background-image: url('/noel-traineau.svg'), url('/noel-cadeaux2.svg'), url('/noel-bande2.svg');
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  background-size: auto 40px, 150px 68px, 150px 68px;
+  background-position: -170px 6px, 50% calc(100% + 45px), 50% 100%;
+}
+
+/* Accueil : 4 fonds = traîneau, cadeaux, sol (gros sapin + bonhomme), sapins suspendus en haut. */
+.noel-on .overflow-hidden.p-4.text-white.rounded-\[2rem\]::after {
+  background-image: url('/noel-traineau.svg'), url('/noel-cadeaux.svg'), url('/noel-bande.svg'), url('/noel-suspendus.svg');
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat-x;
+  background-size: auto 40px, 150px 68px, 150px 68px, auto 34px;
+  background-position: -170px 6px, 50% calc(100% + 45px), 50% 100%, 50% 0%;
+}
+
+/*
+ * 1er fond = traîneau (traverse 0 → 44 %, puis hors champ).
+ * 2e fond = cadeaux (cachés sous la bande pendant le passage, montent 44 → 52 %, restent, repartent).
+ * 3e fond = sol fixe. 4e fond (accueil) = sapins suspendus en haut, fixes.
+ * Les bandes à 3 fonds ignorent la 4e position.
+ */
+@keyframes noel-traineau {
+  0%   { background-position: -170px 6px,             50% calc(100% + 45px), 50% 100%, 50% 0%; }
+  44%  { background-position: calc(100% + 180px) 6px, 50% calc(100% + 45px), 50% 100%, 50% 0%; }
+  52%  { background-position: calc(100% + 180px) 6px, 50% 100%,              50% 100%, 50% 0%; }
+  92%  { background-position: calc(100% + 180px) 6px, 50% 100%,              50% 100%, 50% 0%; }
+  100% { background-position: calc(100% + 180px) 6px, 50% calc(100% + 45px), 50% 100%, 50% 0%; }
+}
+
+/* Petits écrans : décor au sol un peu plus petit. */
+@media (max-width: 640px) {
+  .noel-on .overflow-hidden.p-4.text-white.rounded-3xl::after {
+    background-size: auto 34px, 128px 58px, 128px 58px;
+  }
+  .noel-on .overflow-hidden.p-4.text-white.rounded-\[2rem\]::after {
+    background-size: auto 30px, 128px 58px, 128px 58px, auto 30px;
+  }
+}
+
+/* Moins d'animations : neige, icônes et sol immobiles ; cadeaux visibles ; traîneau hors champ. */
+@media (prefers-reduced-motion: reduce) {
+  .noel-on .overflow-hidden.p-4.text-white:is(.rounded-3xl, .rounded-\[2rem\])::before {
+    animation: none;
+  }
+  .noel-on .overflow-hidden.p-4.text-white:is(.rounded-3xl, .rounded-\[2rem\])::after {
+    animation: none;
+  }
+  .noel-on .overflow-hidden.p-4.text-white.rounded-3xl::after {
+    background-position: -170px 6px, 50% 100%, 50% 100%;
+  }
+  .noel-on .overflow-hidden.p-4.text-white.rounded-\[2rem\]::after {
+    background-position: -170px 6px, 50% 100%, 50% 100%, 50% 0%;
+  }
+}
+
+/* Préférence « sans animations » (classe sur <html>) : on retire tout le décor festif des bandes. */
+html.sans-animations .noel-on .overflow-hidden.p-4.text-white:is(.rounded-3xl, .rounded-\[2rem\])::before,
+html.sans-animations .noel-on .overflow-hidden.p-4.text-white:is(.rounded-3xl, .rounded-\[2rem\])::after {
+  display: none;
+}

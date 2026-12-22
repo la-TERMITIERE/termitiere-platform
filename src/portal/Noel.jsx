@@ -2,6 +2,7 @@
 // Tout s'affiche et disparaît tout seul selon la date : actif en décembre et le 1er janvier, puis plus rien après,
 // sans toucher au reste de la page. Coupé si l'appareil demande moins d'animations ou si la préférence « sans animations » est active.
 import { Snowflake, Gift, TreePine, Bell, Star } from 'lucide-react'
+import './noel.css'
 
 const ROUGE = '#BC3C31'
 
@@ -78,4 +79,5 @@ export function Neige({ fixe = false }) {
     </div>
   )
 }
+
 
