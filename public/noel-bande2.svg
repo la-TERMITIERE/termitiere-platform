@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 72" fill="none">
+  <!-- SAPIN gauche (bien écarté) -->
+  <g transform="translate(26,6)">
+    <rect x="-4" y="48" width="8" height="8" fill="#7a4a21"/>
+    <polygon points="0,-2 -16,18 16,18" fill="#2f8f43"/>
+    <polygon points="0,9 -20,34 20,34" fill="#277a39"/>
+    <polygon points="0,23 -23,50 23,50" fill="#1f6630"/>
+    <path d="M0,-9 l2,4.3 4.7,.6 -3.4,3.3 .8,4.7 -4.1,-2.2 -4.1,2.2 .8,-4.7 -3.4,-3.3 4.7,-.6 z" fill="#ffd54a"/>
+    <circle cx="-9" cy="13" r="1.9" fill="#ffd54a"/>
+    <circle cx="6" cy="16" r="1.9" fill="#e6413a"/>
+    <circle cx="-13" cy="29" r="1.9" fill="#4aa3e6"/>
+    <circle cx="10" cy="30" r="1.9" fill="#ffd54a"/>
+    <circle cx="-7" cy="44" r="1.9" fill="#e6413a"/>
+    <circle cx="15" cy="45" r="1.9" fill="#4aa3e6"/>
+  </g>
+  <!-- petit bonhomme du sapin gauche (plus petit que le sapin) -->
+  <g transform="translate(52,47)">
+    <circle cx="0" cy="13" r="7" fill="#ffffff" stroke="#cbd9e6" stroke-width="0.7"/>
+    <circle cx="0" cy="2" r="5" fill="#ffffff" stroke="#cbd9e6" stroke-width="0.7"/>
+    <rect x="-6" y="-4" width="12" height="2" rx="1" fill="#20262e"/>
+    <rect x="-3.5" y="-8" width="7" height="4.2" rx="1" fill="#20262e"/>
+    <circle cx="-1.8" cy="1" r="0.9" fill="#222222"/>
+    <circle cx="1.8" cy="1" r="0.9" fill="#222222"/>
+    <path d="M0,3 L5,4 L0,5 Z" fill="#f59e0b"/>
+    <path d="M-5,8 Q0,10 5,8 L5,10 Q0,12 -5,10 Z" fill="#e6413a"/>
+  </g>
+  <!-- SAPIN droit (bien écarté) -->
+  <g transform="translate(124,6)">
+    <rect x="-4" y="48" width="8" height="8" fill="#7a4a21"/>
+    <polygon points="0,-2 -16,18 16,18" fill="#2f8f43"/>
+    <polygon points="0,9 -20,34 20,34" fill="#277a39"/>
+    <polygon points="0,23 -23,50 23,50" fill="#1f6630"/>
+    <path d="M0,-9 l2,4.3 4.7,.6 -3.4,3.3 .8,4.7 -4.1,-2.2 -4.1,2.2 .8,-4.7 -3.4,-3.3 4.7,-.6 z" fill="#ffd54a"/>
+    <circle cx="9" cy="13" r="1.9" fill="#4aa3e6"/>
+    <circle cx="-6" cy="16" r="1.9" fill="#ffd54a"/>
+    <circle cx="13" cy="29" r="1.9" fill="#e6413a"/>
+    <circle cx="-10" cy="30" r="1.9" fill="#4aa3e6"/>
+    <circle cx="7" cy="44" r="1.9" fill="#ffd54a"/>
+    <circle cx="-15" cy="45" r="1.9" fill="#e6413a"/>
+  </g>
+  <!-- petit bonhomme du sapin droit -->
+  <g transform="translate(98,47)">
+    <circle cx="0" cy="13" r="7" fill="#ffffff" stroke="#cbd9e6" stroke-width="0.7"/>
+    <circle cx="0" cy="2" r="5" fill="#ffffff" stroke="#cbd9e6" stroke-width="0.7"/>
+    <rect x="-6" y="-4" width="12" height="2" rx="1" fill="#20262e"/>
+    <rect x="-3.5" y="-8" width="7" height="4.2" rx="1" fill="#20262e"/>
+    <circle cx="-1.8" cy="1" r="0.9" fill="#222222"/>
+    <circle cx="1.8" cy="1" r="0.9" fill="#222222"/>
+    <path d="M0,3 L5,4 L0,5 Z" fill="#f59e0b"/>
+    <path d="M-5,8 Q0,10 5,8 L5,10 Q0,12 -5,10 Z" fill="#e6413a"/>
+  </g>
+</svg>
