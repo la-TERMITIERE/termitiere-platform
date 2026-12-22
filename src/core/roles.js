@@ -47,7 +47,9 @@ export const VIEW_ALL_ROLES = ['super_admin', 'info', 'assistant_pau', 'pau', 'g
 // Modules à visibilité RESTREINTE par rôle : même attribué à un utilisateur, un
 // module listé ici n'est accessible qu'aux rôles indiqués (contrôle appliqué dans
 // hasModule → couvre le portail, la barre latérale ET la garde de route).
-export const MODULE_ROLES = {}
+// MAXI COM est masqué temporairement : visible et accessible au seul rôle `info`
+// (le temps de finir le branchement des stats). Retirer cette ligne pour l'ouvrir à tous.
+export const MODULE_ROLES = { com: ['info'] }
 export const moduleRoleOk = (mod, role) => !MODULE_ROLES[mod] || MODULE_ROLES[mod].includes(role)
 // 1er niveau d'approbation d'une demande de sortie (le superviseur n'approuve pas).
 export const APPROVER_ROLES = ['super_admin', 'info', 'assistant_pau', 'pau', 'ge', 'df', 'directeur', 'rh', 'gerant', 'admin', 'controleur']
