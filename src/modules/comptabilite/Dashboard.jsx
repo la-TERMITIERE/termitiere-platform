@@ -10,6 +10,7 @@ import StatCard from '../../shared/ui/StatCard'
 import Badge from '../../shared/ui/Badge'
 import { formatMoney } from '../../utils/formatters'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { useAuth } from '../../hooks/useAuth'
 import { peutVoirBanque } from '../../core/roles'
 import { LIBELLE_SECTEUR } from '../../shared/ventes'
@@ -36,7 +37,7 @@ export default function Dashboard() {
   const valeurImmo = immobilisations.reduce((s, i) => s + (Number(i.valeur) || 0), 0)
 
   if (loading) {
-    return <div className="py-16 text-center text-gray-400">Chargement de la comptabilité…</div>
+    return <ChargementCompta />
   }
 
   return (

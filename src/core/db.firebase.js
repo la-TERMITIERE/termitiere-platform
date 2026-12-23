@@ -7,6 +7,8 @@
 import {
   ref,
   onValue,
+  query,
+  limitToLast,
   get as rtdbGet,
   set as rtdbSet,
   update as rtdbUpdate,
@@ -17,6 +19,7 @@ import {
 import { rtdb, isFirebaseConfigured } from './firebase'
 import { sanitizeData } from './sanitize'
 import { checkRate } from './rateLimit'
+import { signalerRefus, leverRefus } from './lectures'
 
 const ROOT = 'tp' // racine "Termitière Platform" dans la Realtime Database
 
@@ -57,14 +60,17 @@ const docRef = (name, id) => ref(rtdb, `${ROOT}/${name}/${id}`)
 
 // ───────────────────────── API PUBLIQUE ─────────────────────────
 
-export function subscribeCollection(name, callback) {
+// `derniers` : n'écoute que les N documents les plus récents (clés générées par addItem, donc chronologiques). Cette écoute partielle
+// a sa propre entrée dans `live` : getAll / getOne et les écoutes complètes de la même collection ne la voient jamais.
+export function subscribeCollection(name, callback, { derniers } = {}) {
   if (!isFirebaseConfigured) {
     if (!demoListeners[name]) demoListeners[name] = new Set()
     demoListeners[name].add(callback)
     Promise.resolve().then(() => callback(demoRead(name)))
     return () => demoListeners[name]?.delete(callback)
   }
-  const entry = live.get(name) || ouvrirEcoute(name)
+  const cle = derniers ? `${name}#${derniers}` : name
+  const entry = live.get(cle) || ouvrirEcoute(cle, name, derniers)
   if (entry.timer) { clearTimeout(entry.timer); entry.timer = null }
   entry.subs.add(callback)
   // Collection déjà en mémoire : livraison immédiate, SANS nouveau téléchargement.
@@ -74,11 +80,11 @@ export function subscribeCollection(name, callback) {
   }
   return () => {
     entry.subs.delete(callback)
-    if (entry.subs.size || entry.timer || live.get(name) !== entry) return
+    if (entry.subs.size || entry.timer || live.get(cle) !== entry) return
     entry.timer = setTimeout(() => {
       if (entry.subs.size) return
       entry.unsub()
-      live.delete(name)
+      live.delete(cle)
     }, KEEP_ALIVE_MS)
   }
 }
@@ -93,21 +99,23 @@ export function subscribeCollection(name, callback) {
 const KEEP_ALIVE_MS = 30 * 60 * 1000
 const live = new Map() // name -> { subs: Set<callback>, snap, unsub, timer }
 
-function ouvrirEcoute(name) {
+function ouvrirEcoute(cle, name, derniers) {
   const entry = { subs: new Set(), snap: null, unsub: null, timer: null }
-  live.set(name, entry)
+  live.set(cle, entry)
   entry.unsub = onValue(
-    colRef(name),
+    derniers ? query(colRef(name), limitToLast(derniers)) : colRef(name),
     (snap) => {
+      leverRefus(name)
       entry.snap = snap
       // snap.val() par abonné : chaque écran reçoit ses propres objets (comme avant).
       entry.subs.forEach((cb) => cb(snapToRows(snap.val())))
     },
     (err) => {
       console.error(`[db] onValue ${name} :`, err)
+      signalerRefus(name, err)
       // Écoute annulée par la base (ex. droits) : on l'oublie pour qu'un prochain
       // abonnement réessaie au lieu de rester bloqué sur une écoute morte.
-      if (live.get(name) === entry) live.delete(name)
+      if (live.get(cle) === entry) live.delete(cle)
       if (entry.timer) clearTimeout(entry.timer)
     }
   )

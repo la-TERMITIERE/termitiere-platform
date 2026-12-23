@@ -9,6 +9,7 @@ import Modal from '../../shared/ui/Modal'
 import { addItem, updateItem, removeItem } from '../../core/db'
 import { formatMoney } from '../../utils/formatters'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { COL } from './data'
 import BandeauCompta, { OngletsBande, BoutonBande, ChampBande, CLASSE_CHAMP_BANDE } from './BandeauCompta'
 
@@ -50,7 +51,7 @@ export default function Analytique() {
   }
   const supprimer = async (c) => { if (confirm(`Supprimer le centre « ${c.libelle} » ?`)) await removeItem(COL.centres, c.id) }
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
 
   const centresCout = (centres || [])
   return (

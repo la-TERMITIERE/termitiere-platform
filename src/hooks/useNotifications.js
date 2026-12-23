@@ -17,6 +17,10 @@ import { sansTiretLong } from '../core/notify'
 
 const MOUNT_TS = Date.now()
 
+// La cloche ne télécharge que les notifications récentes (tous comptes confondus, soit une dizaine de jours en décembre 2026) :
+// l'historique complet (18 000 lignes, 6 Mo) était rechargé à chaque ouverture et retardait toutes les autres données.
+const NOTIFS_RECENTES = 3000
+
 // Lien d'ouverture d'une notification. Repli sur la page du module concerné
 // (au lieu de l'accueil) quand la notification n'a pas de lien précis — pour ne
 // plus « retomber sur l'accueil » en cliquant une notification.
@@ -83,7 +87,7 @@ async function notifSysteme(n) {
 
 export function useNotifications() {
   const { user, role, hasModule } = useAuth()
-  const { data } = useCollection('notifications')
+  const { data } = useCollection('notifications', { derniers: NOTIFS_RECENTES })
   const { data: prefs } = useCollection('notif_prefs')
   const location = useLocation()
   const activeModule = location.pathname.split('/')[1] || '' // '' = portail

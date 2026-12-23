@@ -7,6 +7,7 @@ import Button from '../../shared/ui/Button'
 import { formatMoney, formatDateShort } from '../../utils/formatters'
 import { exportRapportExcel } from '../../utils/excelReport'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { balance, grandLivreCompte } from './logic'
 import { getJournal, classeDe } from './data'
 import { libelleCompteRef } from './planReference'
@@ -43,7 +44,7 @@ export default function GrandLivre() {
     })
   }
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
 
   return (
     <div className="space-y-5">

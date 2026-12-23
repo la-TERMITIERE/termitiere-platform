@@ -13,6 +13,7 @@ import { MODULES } from '../../shared/modules'
 import { addItem, updateItem, removeItem } from '../../core/db'
 import { formatMoney, formatDateShort, todayStr } from '../../utils/formatters'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { NATURES_BIEN, getNatureBien, STATUTS_BIEN, COL } from './data'
 import BandeauCompta, { OngletsBande, BoutonBande, ChampBande, CLASSE_CHAMP_BANDE } from './BandeauCompta'
 
@@ -69,7 +70,7 @@ export default function Patrimoine() {
     await removeItem(COL.patrimoine, b.id)
   }
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
 
   return (
     <div className="space-y-5">
