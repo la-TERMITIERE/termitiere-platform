@@ -12,6 +12,7 @@ import { audit } from '../../core/audit'
 import { formatMoney, formatNumber, formatDateShort, todayStr } from '../../utils/formatters'
 import { exportRapportExcel } from '../../utils/excelReport'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { COL } from './data'
 import BandeauCompta, { ChampBande, CLASSE_CHAMP_BANDE, BoutonBande } from './BandeauCompta'
 import { valeurStocks, COMPTES_STOCK } from './valorisationStocks'
@@ -36,7 +37,7 @@ export default function Stocks() {
       rows: v.lignes, totals: { __label: 'TOTAL', valeur: v.total } }]
   })
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
   return (
     <div className="space-y-5">
       <BandeauCompta icone={Package} titre="Stocks (valorisation)" sous="Valeur du stock Maxi Agro d'après les inventaires journaliers. Les variations de fin de mois sont comptabilisées automatiquement (journal ST).">

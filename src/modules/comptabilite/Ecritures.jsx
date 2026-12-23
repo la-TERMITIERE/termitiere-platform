@@ -10,6 +10,7 @@ import Modal from '../../shared/ui/Modal'
 import { addItem, updateItem, removeItem } from '../../core/db'
 import { formatMoney, formatDateShort, todayStr } from '../../utils/formatters'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { useAuth } from '../../hooks/useAuth'
 import { JOURNAUX, getJournal, journalDefaut, STATUTS_ECRITURE, COL } from './data'
 import { validerEcriture, totalDebit, totalCredit, ecritureEquilibree, prochainNumeroPiece } from './logic'
@@ -118,7 +119,7 @@ export default function Ecritures() {
     ? exercices.map((x) => x.nom || String(x.annee || anneePiece))
     : [String(Number(anneePiece) - 1), anneePiece, String(Number(anneePiece) + 1)]
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
 
   return (
     <div className="space-y-5">

@@ -5,7 +5,8 @@ import { subscribeCollection } from '../core/db'
 import { useAuthStore } from '../core/auth'
 import { profilVisible } from '../core/roles'
 
-export function useCollection(name) {
+// `derniers` : ne télécharge que les N documents les plus récents (collections qui grossissent sans fin).
+export function useCollection(name, { derniers } = {}) {
   const [data, setData] = useState([])
   const [loading, setLoading] = useState(!!name)
   const role = useAuthStore((s) => s.role)
@@ -17,9 +18,9 @@ export function useCollection(name) {
       // Les comptes du rôle Info ne sont visibles que par Info (listes d'utilisateurs, bénéficiaires, responsables…).
       setData(name === 'users' ? rows.filter((r) => profilVisible(role, r)) : rows)
       setLoading(false)
-    })
+    }, { derniers })
     return () => unsub && unsub()
-  }, [name, role])
+  }, [name, role, derniers])
 
   return { data, loading }
 }

@@ -6,6 +6,7 @@ import StatCard from '../../shared/ui/StatCard'
 import Badge from '../../shared/ui/Badge'
 import { formatMoney } from '../../utils/formatters'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { setItem } from '../../core/db'
 import { audit } from '../../core/audit'
 import Button from '../../shared/ui/Button'
@@ -45,7 +46,7 @@ export default function Tva() {
   const glCollectee = useMemo(() => -soldePrefixe(mvtsValides, COMPTE_TVA_COLLECTEE, bornes), [mvtsValides, exercice])
   const glDeductible = useMemo(() => soldePrefixe(mvtsValides, COMPTE_TVA_DEDUCTIBLE, bornes), [mvtsValides, exercice])
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
 
   return (
     <div className="space-y-5">

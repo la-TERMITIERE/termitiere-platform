@@ -10,6 +10,7 @@ import { glassModalProps, icone3D } from '../../utils/color'
 import { ANIMATIONS, CarteVerre, Info as InfoTuile, BoutonAction, EtatVide } from './ui'
 import { MODULES } from '../../shared/modules'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { CATEGORIES_IMMO, getCategorieImmo, COL } from './data'
 import { planAmortissement } from './logic'
 import BandeauCompta, { OngletsBande, BoutonBande, ChampBande, CLASSE_CHAMP_BANDE } from './BandeauCompta'
@@ -58,7 +59,7 @@ export default function Immobilisations() {
     await removeItem(COL.immobilisations, im.id)
   }
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
 
   return (
     <div className="space-y-5">

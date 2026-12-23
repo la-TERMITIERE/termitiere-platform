@@ -17,6 +17,7 @@ import { audit } from '../../core/audit'
 import { formatMoney, formatDateShort, todayStr, genId } from '../../utils/formatters'
 import { useAuth } from '../../hooks/useAuth'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { COL } from './data'
 import BandeauCompta, { OngletsBande, BoutonBande } from './BandeauCompta'
 import { totauxFactureFournisseur, ajouterJours, compteAffecte } from './tresorerie/logic'
@@ -64,7 +65,7 @@ export default function FacturesFournisseurs() {
     setModal(null)
   }
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
   return (
     <div className="space-y-5">
       <BandeauCompta icone={FileInput} titre="Factures fournisseurs" sous="Achats facturés à payer plus tard : dettes fournisseurs, TVA déductible et échéances. Un achat payé comptant reste une dépense d'E-DÉPENSES.">

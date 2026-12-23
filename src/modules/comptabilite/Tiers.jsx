@@ -15,6 +15,7 @@ import { addItem, updateItem, removeItem } from '../../core/db'
 import { formatMoney, formatDateShort, todayStr } from '../../utils/formatters'
 import { exportRapportExcel } from '../../utils/excelReport'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { TYPES_TIERS, COL } from './data'
 import BandeauCompta, { OngletsBande, BoutonBande } from './BandeauCompta'
 import { LIBELLE_SECTEUR } from '../../shared/ventes'
@@ -88,7 +89,7 @@ export default function Tiers() {
       : { name: 'Clients', title: 'Comptes clients (411100)', subtitle: `Au ${todayStr()}`, columns: [{ key: 'nom', label: 'Client', width: 30 }, { key: 'nb', label: 'Factures', width: 10 }, { key: 'facture', label: 'Facturé', width: 14 }, { key: 'encaisse', label: 'Encaissé', width: 14 }, { key: 'solde', label: 'Solde', width: 14 }], rows: listeClients.map((c) => ({ ...c, nb: c.ventes.length })) }]
   })
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
 
   return (
     <div className="space-y-5">

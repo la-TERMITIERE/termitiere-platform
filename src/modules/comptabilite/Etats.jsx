@@ -7,6 +7,7 @@ import StatCard from '../../shared/ui/StatCard'
 import Badge from '../../shared/ui/Badge'
 import { formatMoney } from '../../utils/formatters'
 import { useCompta } from './useCompta'
+import ChargementCompta from './ChargementCompta'
 import { balance, compteDeResultat, soldePrefixe } from './logic'
 import { compteDeResultatSyscohada, bilanSyscohada } from './syscohada'
 import Button from '../../shared/ui/Button'
@@ -44,7 +45,7 @@ export default function Etats() {
     return { actif, passif, totalActif, totalPassif: totalPassifHorsResultat + resAnterieur + resultatNet, resultatNet, resAnterieur }
   }, [bal, plan, res, resAnterieur])
 
-  if (loading) return <div className="py-16 text-center text-gray-400">Chargement…</div>
+  if (loading) return <ChargementCompta />
 
   return (
     <div className="space-y-5">
