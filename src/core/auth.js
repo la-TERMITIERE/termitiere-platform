@@ -231,6 +231,14 @@ export const useAuthStore = create((set, get) => ({
     // On force donc la reconnexion, qui crée (ou réutilise) le compte Firebase.
     if (isFirebaseConfigured && !USE_SUPABASE_AUTH && auth) {
       onAuthStateChanged(auth, (fbUser) => {
+        // Session ouverte par l'ANCIENNE connexion (e-mail + mot de passe côté navigateur) : son uid n'est pas la clé du profil, les
+        // règles n'y trouvent donc aucun rôle et refusent Comptabilité, Trésorerie et RH. On la ferme : ce même écouteur est
+        // rappelé sans utilisateur et demande la reconnexion, qui passe par le serveur (uid = clé du profil).
+        // En local (DEV), cette connexion reste la voie normale.
+        if (!import.meta.env.DEV && fbUser?.providerData?.some((p) => p.providerId === 'password')) {
+          fbSignOut(auth).catch(() => {})
+          return
+        }
         if (fbUser) return // session Firebase valide : rien à faire
         if (!localStorage.getItem(DEMO_SESSION_KEY)) return // déjà déconnecté
         console.warn('[auth] session locale sans session Firebase : reconnexion requise')
