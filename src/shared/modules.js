@@ -4,7 +4,7 @@ import {
   LayoutDashboard, ClipboardList, FileText, TrendingUp, Stethoscope, Send, BookOpen, Settings,
   Boxes, BadgeDollarSign, UserCircle, RotateCcw, Factory, Package,
   Users, CreditCard, CalendarCheck, UtensilsCrossed, BarChart2, ListChecks, CalendarDays, PieChart, Paperclip, Images,
-  Wallet, Gauge, Receipt, Landmark, Banknote, Stamp, Waves, PackagePlus, Handshake, HandCoins, Wrench, Scale, HardHat, Lightbulb, Coins, Repeat, Dumbbell, Ticket, Tag, Plane, UserCog, CalendarHeart, Gift, Target, Archive, Repeat as RoutineIcon, BookUser, Briefcase, Layers, Megaphone, Warehouse
+  Wallet, Gauge, Receipt, Landmark, Banknote, Stamp, Waves, PackagePlus, Handshake, HandCoins, Wrench, Scale, HardHat, Lightbulb, Coins, Repeat, Dumbbell, Ticket, Tag, Plane, UserCog, CalendarHeart, Gift, Target, Archive, Repeat as RoutineIcon, BookUser, Briefcase, Layers, Megaphone, Warehouse, Globe, Inbox, Share2
 } from 'lucide-react'
 import { cheminsDuGroupe } from '../modules/rh/groupes'
 import { NIVEAUX_VUE } from '../modules/taches/data'
@@ -126,6 +126,17 @@ export const MODULES = [
     emoji: '✅',
     color: '#7c3aed',
     path: '/taches',
+    statut: 'actif'
+  },
+  {
+    id: 'com',
+    nom: 'MAXI COM',
+    description: 'Communication, clients & visibilité numérique',
+    icon: Megaphone,
+    emoji: '📣',
+    color: '#C8114E',
+    logo: '/logo_maxicom.png',
+    path: '/com',
     statut: 'actif'
   }
 ]
@@ -338,5 +349,15 @@ export const MODULE_NAV = {
     { label: 'Partenaires',                  to: '/depense/partenaires',  icon: Handshake,       perm: 'partenaires', roles: ['agent'] },
     { label: 'Journal et Historique',        to: '/depense/journal',      icon: BookOpen,        roles: ADMIN_VOLETS_ROLES },
     { label: 'Paramètres',                   to: '/depense/params',       icon: Settings,        roles: ADMIN_VOLETS_ROLES }
+  ],
+  com: [
+    { label: 'Tableau de bord', to: '/com', icon: LayoutDashboard, end: true },
+    { label: 'Clients', to: '/com/clients', icon: UserCircle },
+    { label: 'Annonces', to: '/com/annonces', icon: Megaphone },
+    { label: 'Demandes', to: '/com/demandes', icon: Inbox },
+    { label: 'Statistiques web', to: '/com/analytics', icon: Globe },
+    { label: 'Réseaux sociaux', to: '/com/reseaux', icon: Share2 },
+    { label: 'Rapports', to: '/com/rapports', icon: BarChart2 },
+    { label: 'Paramètres', to: '/com/parametres', icon: Settings, roles: ADMIN_VOLETS_ROLES }
   ]
 }

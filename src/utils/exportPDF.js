@@ -20,6 +20,7 @@ const MODULE_CONFIG = {
   garderie:     { couleur: [232, 57, 14],  couleur2: [245, 168, 0],  logo: '/garderie-logo.png',        nom: 'GARDERIE'        },
   depense:      { couleur: [79, 70, 229],  couleur2: [55, 48, 163],  logo: null,                        nom: 'E-DÉPENSES'      },
   gym:          { couleur: [232, 133, 15], couleur2: [166, 52, 42],  logo: '/Maxi_Gym.png',             nom: 'MAXI-GYM'        },
+  com:          { couleur: [219, 39, 119], couleur2: [131, 24, 67],  logo: null,                        nom: 'MAXI COM'        },
   default:      { couleur: [188, 60, 49],  couleur2: [26, 26, 26],   logo: null,                        nom: 'LA TERMITIÈRE'   }
 }
 

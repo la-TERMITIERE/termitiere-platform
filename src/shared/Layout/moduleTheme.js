@@ -12,6 +12,7 @@ export const MODULE_THEME = {
   projet:       { color: '#0d9488', color2: '#0f5450', logo: null,                          nom: 'E-G.Pro'                },
   taches:       { color: '#7c3aed', color2: '#4c1d95', logo: null,                          nom: 'E-TACHES'               },
   depense:      { color: '#B45309', color2: '#78350F', logo: null,                          nom: 'E-DÉPENSES'             },
+  com:          { color: '#C8114E', color2: '#1A1A1A', logo: '/logo_maxicom.png',           nom: 'MAXI COM'               },
   default:      { color: '#BC3C31', color2: '#1A1A1A', logo: '/termitiere-logo.png',         nom: 'LA TERMITIÈRE'          }
 }
 

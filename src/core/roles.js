@@ -47,7 +47,9 @@ export const VIEW_ALL_ROLES = ['super_admin', 'info', 'assistant_pau', 'pau', 'g
 // Modules à visibilité RESTREINTE par rôle : même attribué à un utilisateur, un
 // module listé ici n'est accessible qu'aux rôles indiqués (contrôle appliqué dans
 // hasModule → couvre le portail, la barre latérale ET la garde de route).
-export const MODULE_ROLES = {}
+// MAXI COM est masqué temporairement : visible et accessible au seul rôle `info`
+// (le temps de finir le branchement des stats). Retirer cette ligne pour l'ouvrir à tous.
+export const MODULE_ROLES = { com: ['info'] }
 export const moduleRoleOk = (mod, role) => !MODULE_ROLES[mod] || MODULE_ROLES[mod].includes(role)
 // 1er niveau d'approbation d'une demande de sortie (le superviseur n'approuve pas).
 export const APPROVER_ROLES = ['super_admin', 'info', 'assistant_pau', 'pau', 'ge', 'df', 'directeur', 'rh', 'gerant', 'admin', 'controleur']
@@ -123,7 +125,7 @@ export const isReadOnlyRole = (r) => READONLY_ROLES.includes(r)
 // ── Droits par module (réglés dans Paramètres, Utilisateurs) ──────────────────────────────────────────────────────────
 // Chaque compte peut être limité à la LECTURE sur un module donné (`droitsModules[module] = 'lecture'`) ; sans réglage, il garde
 // l'écriture (CRUD) que son rôle lui donne. Le verrou est posé dans db.js, sur le préfixe de la collection (`gym_*` → gym).
-const PREFIXE_MODULE = { agro: 'agro', logistique: 'logistique', evenementiel: 'evenementiel', foncier: 'foncier', garderie: 'garderie', compta: 'comptabilite', rh: 'rh', projet: 'projet', projets: 'projet', depense: 'depense', gym: 'gym', taches: 'taches' }
+const PREFIXE_MODULE = { agro: 'agro', logistique: 'logistique', evenementiel: 'evenementiel', foncier: 'foncier', garderie: 'garderie', compta: 'comptabilite', rh: 'rh', projet: 'projet', projets: 'projet', depense: 'depense', gym: 'gym', taches: 'taches', com: 'com' }
 export const moduleDeCollection = (collection) => PREFIXE_MODULE[String(collection || '').split('_')[0]] || null
 // `droitsModules[module]` : absent = tout est permis (selon le rôle) ; 'lecture' = rien d'autre que lire ; ou un objet qui ne liste que
 // les actions REFUSÉES, par exemple { supprimer: false, modifier: false }. Lire est le socle : le retirer, c'est retirer le module.
