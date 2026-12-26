@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Mail, Send, Loader2, CheckCircle2, TriangleAlert, UserPlus, User, LockKeyhole, AtSign, Phone, Briefcase, Lock, Eye, EyeOff, StickyNote, Info } from 'lucide-react'
 import { soumettreDemandeAcces } from '../core/acces'
+import SexeBoutons from '../shared/forms/SexeBoutons'
 import BoutonPrevenezMoi from './BoutonPrevenezMoi'
 import { Neige, estPeriodeNoel } from './Noel'
 
@@ -16,7 +17,7 @@ const TUILE = 'group relative rounded-3xl border border-white/80 bg-white/55 p-3
 const CHAMP = 'input-base !rounded-2xl !border-white/80 !bg-white/80 !py-2.5 !pl-10 font-semibold shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] focus:!bg-white'
 const LIBELLE = 'mb-1.5 flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide text-gray-500'
 const ICONE = 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 transition-all duration-200 group-focus-within:scale-110 group-focus-within:text-[#BC3C31]'
-const VIDE = { nom: '', prenom: '', login: '', telephone: '', poste: '', pass: '', confirmation: '', note: '', site: '' }
+const VIDE = { nom: '', prenom: '', login: '', telephone: '', poste: '', sexe: '', pass: '', confirmation: '', note: '', site: '' }
 
 // Les animations sont coupées si l'appareil le demande ou si la préférence « sans animations » de l'application est activée.
 const animationsCoupees = () => {
@@ -85,7 +86,7 @@ export default function DemandeAcces({ onClose }) {
     setErreur(probleme)
     if (probleme) return
     setPhase('envoi')
-    const res = await soumettreDemandeAcces({ nom: f.nom, prenom: f.prenom, login: finaliserLogin(f.login), telephone: f.telephone, poste: f.poste, note: f.note, pass: f.pass, site: f.site })
+    const res = await soumettreDemandeAcces({ nom: f.nom, prenom: f.prenom, login: finaliserLogin(f.login), telephone: f.telephone, poste: f.poste, sexe: f.sexe, note: f.note, pass: f.pass, site: f.site })
     // Succès seulement si le serveur a bien enregistré (il renvoie un id). Sans id (ex. champ piège rempli
     // par un remplissage automatique), on signale au lieu d'afficher un faux « Demande envoyée ».
     if (!res?.ok || !res.id) { setPhase('saisie'); setErreur(res?.error || "L'envoi n'a pas abouti : réessayez."); return }
@@ -170,6 +171,10 @@ export default function DemandeAcces({ onClose }) {
                   )}
                 </div>
               ))}
+              <div className="da-tuile sm:col-span-2" style={{ animationDelay: '245ms' }}>
+                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-gray-500">Sexe <span className="font-bold normal-case tracking-normal text-gray-400">(facultatif)</span></span>
+                <SexeBoutons value={f.sexe} onChange={(v) => setF((s) => ({ ...s, sexe: v }))} />
+              </div>
               <div className="da-tuile" style={{ animationDelay: '290ms' }}>
                 <Champ id="da-pass" label="Mot de passe souhaité" icone={Lock}>
                   <input id="da-pass" type={voir ? 'text' : 'password'} className={`${CHAMP} !pr-11`} value={f.pass} onChange={maj('pass')} maxLength={100} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="6 caractères au moins" />

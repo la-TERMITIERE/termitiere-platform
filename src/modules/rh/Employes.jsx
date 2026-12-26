@@ -9,7 +9,7 @@ import Modal from '../../shared/ui/Modal'
 import Table from '../../shared/ui/Table'
 import FormGroup from '../../shared/forms/FormGroup'
 import Input from '../../shared/forms/Input'
-import Select from '../../shared/forms/Select'
+import SexeBoutons from '../../shared/forms/SexeBoutons'
 import { useCollection } from '../../hooks/useFirestore'
 import { addItem, updateItem, removeItem, repairCustomIds } from '../../core/db'
 import { toast } from '../../core/notifications'
@@ -27,7 +27,11 @@ import { OngletsBande, BoutonBande, ChampBande, CLASSE_CHAMP_BANDE } from '../..
 import { UserCircle as IconeEmployes } from 'lucide-react'
 
 // Le contrat et le salaire (et donc la date d'arrivée) ne se saisissent plus ici : ils viennent du volet Contrats.
-const empty = () => ({ nom: '', poste: '', departement: '', localite: '', dateNaissance: '', contact: '' })
+const empty = () => ({ nom: '', sexe: '', poste: '', departement: '', localite: '', dateNaissance: '', contact: '' })
+
+// Sexe / civilité. Pour un employé rattaché à un compte, le sexe vient du compte (source unique) :
+// le corriger dans Utilisateurs se répercute automatiquement ici. Sinon, il se saisit sur la fiche RH.
+const labelSexe = (s) => (s === 'M' ? 'Homme (M.)' : s === 'F' ? 'Femme (Mme)' : '')
 // Les sites en deux localités (MAXI-GYM, MAXI LOGISTIQUE) : un même poste existe à Lomé et à Kara (ex. DS Lomé, DS Kara). « Autre » pour une autre localité.
 const LOCALITES_BASE = ['Lomé', 'Kara']
 // Couleur par localité (Lomé bleu, Kara violet, autre ardoise) : distincte des couleurs de secteur (vert agro, rouge logistique…).
@@ -77,6 +81,11 @@ export default function Employes() {
   const [filtreLoc, setFiltreLoc] = useState('') // '' (toutes), 'Lomé', 'Kara' ou 'autre'
   const [texteLoc, setTexteLoc] = useState('') // saisie du filtre « Autre » : une localité autre que Lomé et Kara
   // Détail d'un employé (au clic sur sa ligne) : fiche, localité, ancienneté, contrat en cours et compte rattaché.
+  // Sexe effectif : celui du compte rattaché s'il est renseigné (source unique), sinon celui de la fiche RH.
+  const sexeEffectif = (e) => {
+    const c = e.userId ? comptes.find((x) => x.id === e.userId) : null
+    return (c && c.sexe) || e.sexe || ''
+  }
   const employeDetail = employes.find((e) => e.id === detailId)
   const ficheEmploye = (e) => {
     const contrat = contrats.filter((c) => c.employeId === e.id && c.statut !== 'resilie').sort((a, b) => ((a.dateDebut || '') < (b.dateDebut || '') ? 1 : -1))[0]
@@ -86,6 +95,7 @@ export default function Employes() {
       titre: e.nom, sous: [e.poste, e.departement].filter(Boolean).join(' · ') || 'Employé',
       tuiles: [
         { icone: Hash, label: 'Identifiant', valeur: e.matricule },
+        { icone: UserRound, label: 'Sexe', valeur: labelSexe(sexeEffectif(e)) },
         { icone: Briefcase, label: 'Poste', valeur: e.poste },
         { icone: Building2, label: 'Département', valeur: e.departement },
         { icone: MapPin, label: 'Localité', valeur: e.localite },
@@ -314,6 +324,17 @@ export default function Employes() {
             <Champ label="Date de naissance" icone={Cake} required>
               <input type="date" value={modal.data.dateNaissance || ''} max={todayStr()} onChange={(e) => maj('dateNaissance', e.target.value)} className="input-base" />
             </Champ>
+            {(() => {
+              const compteLie = modal.data.userId ? comptes.find((c) => c.id === modal.data.userId) : null
+              return (
+                <Champ label="Sexe" icone={UserRound}
+                  aide={compteLie ? `Défini sur le compte « ${modal.data.userLogin || 'utilisateur'} » : modifiez-le dans Utilisateurs, il s'applique ici automatiquement.` : 'Pour la civilité M. / Mme (vœux, documents).'}>
+                  {compteLie
+                    ? <input readOnly tabIndex={-1} value={labelSexe(compteLie.sexe) || 'Non précisé'} aria-label="Sexe" className="input-base cursor-default text-gray-600" />
+                    : <SexeBoutons value={modal.data.sexe || ''} onChange={(v) => maj('sexe', v)} />}
+                </Champ>
+              )
+            })()}
           </div>
           <Champ label="Contact" icone={Phone}>
             <input value={modal.data.contact} onChange={(e) => maj('contact', e.target.value)} className="input-base" placeholder="Téléphone ou e-mail" />

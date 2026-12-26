@@ -129,6 +129,7 @@ async function soumettre(event, body) {
   const telephone = texte(body.telephone, 30)
   const poste = texte(body.poste, 60)
   const note = texte(body.note, 300)
+  const sexe = body.sexe === 'M' || body.sexe === 'F' ? body.sexe : '' // civilité M. / Mme (facultatif)
   const pass = String(body.pass || '')
   if (nomFamille.length < 2) return reponse(200, { ok: false, error: 'Indiquez votre nom.' })
   if (prenom.length < 2) return reponse(200, { ok: false, error: 'Indiquez votre prénom.' })
@@ -180,7 +181,7 @@ async function soumettre(event, body) {
     // Écriture atomique de la demande ET de son secret : sans cela, un échec entre les deux laissait
     // une demande sans mot de passe (que la RH ne pouvait pas approuver et que l'utilisateur ne pouvait pas refaire).
     await db.ref().update({
-      [`tp/demandes_acces/${ref.key}`]: { nom, nomFamille, prenom, login, telephone, poste, note, statut: 'en_attente', creeLe: maintenant, createdAt: maintenant },
+      [`tp/demandes_acces/${ref.key}`]: { nom, nomFamille, prenom, login, telephone, poste, note, sexe, statut: 'en_attente', creeLe: maintenant, createdAt: maintenant },
       [`tp/demandes_acces_secret/${ref.key}`]: { salt, passHash, suivi: await sha256Hex(suivi) }
     })
   } catch (e) {
@@ -254,7 +255,7 @@ async function decider(event, body) {
 
   await db.ref(`tp/users_secret/${cle}`).set({ salt: secret.salt, passHash: secret.passHash })
   await db.ref(`tp/users/${cle}`).set({
-    uid: cle, login: demande.login, nom: demande.nom, prenom: demande.prenom || '', nomFamille: demande.nomFamille || '', role: 'agent', modules: MODULES_PAR_DEFAUT,
+    uid: cle, login: demande.login, nom: demande.nom, prenom: demande.prenom || '', nomFamille: demande.nomFamille || '', sexe: demande.sexe || '', role: 'agent', modules: MODULES_PAR_DEFAUT,
     telephone: demande.telephone || '', poste: demande.poste || '', secteur: '', actif: true, creeParDemande: true,
     bienvenue: true // message de bienvenue affiché à la première connexion (puis effacé par la personne elle-même)
   })

@@ -11,6 +11,7 @@ import Modal from '../shared/ui/Modal'
 import Table from '../shared/ui/Table'
 import Badge from '../shared/ui/Badge'
 import FormGroup from '../shared/forms/FormGroup'
+import SexeBoutons from '../shared/forms/SexeBoutons'
 import Input from '../shared/forms/Input'
 import Select from '../shared/forms/Select'
 import ChampAutocomplete from '../shared/forms/ChampAutocomplete'
@@ -27,7 +28,7 @@ import { SITES as GYM_SITES } from '../modules/gym/site/useSite'
 // Par défaut, un agent peut saisir TOUTES les catégories (l'admin restreint en
 // décochant). Un agent hérité (sans ce champ) conserve donc l'accès complet.
 // De même, un compte Maxi Logistique / MAXI-GYM accède par défaut aux deux sites (Lomé & Kara).
-const empty = () => ({ nom: '', login: '', pass: '', role: 'agent', modules: ['taches'], agroCategories: [...CAT_ANIMAUX], logistiqueSites: SITES.map((s) => s.id), gymSites: GYM_SITES.map((s) => s.id), gerePartenaires: false, droitsModules: {}, secteur: '', poste: '', telephone: '', email: '', actif: true })
+const empty = () => ({ nom: '', sexe: '', login: '', pass: '', role: 'agent', modules: ['taches'], agroCategories: [...CAT_ANIMAUX], logistiqueSites: SITES.map((s) => s.id), gymSites: GYM_SITES.map((s) => s.id), gerePartenaires: false, droitsModules: {}, secteur: '', poste: '', telephone: '', email: '', actif: true })
 
 // Suggestions par défaut — complétées par les valeurs déjà utilisées par les autres comptes.
 // Secteurs = noms des modules de la plateforme (reste synchronisé si un module est ajouté/renommé).
@@ -292,6 +293,9 @@ Cette personne ne pourra plus se connecter.`)) return
                 <Input value={modal.data.login} disabled={!modal.isNew} onChange={(e) => setModal((m) => ({ ...m, data: { ...m.data, login: e.target.value.trim() } }))} />
               </FormGroup>
               <FormGroup label="Rôle"><Select value={modal.data.role} onChange={(e) => setModal((m) => ({ ...m, data: { ...m.data, role: e.target.value } }))} options={ROLES.filter((r) => r.value !== 'info' || roleMoi === 'info')} /></FormGroup>
+              <FormGroup label="Sexe" hint="Pour la civilité (M. / Mme) dans les messages, par ex. les vœux de bonne année">
+                <SexeBoutons value={modal.data.sexe || ''} onChange={(v) => setModal((m) => ({ ...m, data: { ...m.data, sexe: v } }))} />
+              </FormGroup>
               <FormGroup label="Secteur">
                 <ChampAutocomplete
                   value={modal.data.secteur}

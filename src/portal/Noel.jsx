@@ -9,8 +9,8 @@ const ROUGE = '#BC3C31'
 // Période de Noël : tout le mois de décembre (mois 11) et le 1er janvier (mois 0, jour 1). Prend fin le 1er janvier : rien à partir du 2.
 export const estPeriodeNoel = (d = new Date()) => {
   const mois = d.getMonth()
-  const jour = d.getDate()
-  return mois === 11 || (mois === 0 && jour === 1)
+  // Décembre seulement : les décorations de Noël disparaissent le 1er janvier.
+  return mois === 11
 }
 
 const animationsCoupees = () => {
