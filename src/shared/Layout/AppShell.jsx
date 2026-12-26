@@ -31,9 +31,10 @@ import { moduleEnLecture } from '../../core/roles'
 import RelanceTaches from '../../modules/taches/RelanceTaches'
 import { Eye } from 'lucide-react'
 import MotifSuppressionHost from '../MotifSuppressionHost'
-import { estPeriodeNoel } from '../../portal/Noel'
+import { estPeriodeNoel, Neige } from '../../portal/Noel'
+import VoeuxNouvelAn from '../ui/VoeuxNouvelAn'
 
-const NOEL = estPeriodeNoel() // touche de Noël sur toute la plateforme pendant la période (décembre et 1er janvier)
+const NOEL = estPeriodeNoel() // touche de Noël sur toute la plateforme en décembre (disparaît le 1er janvier)
 
 export default function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -66,8 +67,10 @@ export default function AppShell() {
 
   return (
     <div className={`flex h-dvh overflow-hidden bg-[#faf6f5] dark:bg-[#15191c]${NOEL ? ' noel-on' : ''}`}>
-      {/* Touche de Noël : neige + sapins + bonhomme UNIQUEMENT dans les bandes d'en-tête (voir src/portal/noel.css),
-          activée par la classe noel-on. Plus de flocons sur toute la page. */}
+      {/* Touche de Noël : neige + sapins + bonhomme dans les bandes d'en-tête (voir src/portal/noel.css, classe noel-on)
+          ET un léger rideau de flocons festifs sur toute la plateforme (sous les menus, sans gêner les clics,
+          coupé si « sans animations » ou mouvement réduit). */}
+      {NOEL && <Neige fixe />}
       {/* Alertes façon WhatsApp (bandeau + son) et demande d'autorisation système */}
       <AlertesHeadsUp />
       <ActiverAlertes />
@@ -109,6 +112,8 @@ export default function AppShell() {
       <MobileBottomNav onOpenMenu={() => setSidebarOpen(true)} />
       {/* Motif obligatoire de toute suppression (cf. core/db.js) */}
       <MotifSuppressionHost />
+      {/* Vœux de bonne année : étiquette + carte, du 1er janvier 2027 (aperçu via #voeux). */}
+      <VoeuxNouvelAn nom={user?.nom} sexe={user?.sexe} />
     </div>
   )
 }
