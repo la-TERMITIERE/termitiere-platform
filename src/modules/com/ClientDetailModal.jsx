@@ -1,7 +1,7 @@
 // Fiche détaillée d'un client MAXI COM : coordonnées, rattachement et historique des échanges.
 // Appelé par Clients.jsx. Écrit l'historique via updateItem('com_clients', id, { echanges }).
 import { useState } from 'react'
-import { Phone, Mail, MapPin, Building2, Tag, Compass, Plus, MessageSquare } from 'lucide-react'
+import { Phone, Mail, MapPin, Building2, Tag, Compass, Plus, MessageSquare, MessageCircle } from 'lucide-react'
 import Modal from '../../shared/ui/Modal'
 import Button from '../../shared/ui/Button'
 import FormGroup from '../../shared/forms/FormGroup'
@@ -16,6 +16,16 @@ import {
 } from './data'
 
 const dateCourte = (ms) => (ms ? new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : ':')
+
+// Numéro au format international pour WhatsApp (indicatif Bénin 229 par défaut).
+const numeroWhatsApp = (tel) => {
+  let d = String(tel || '').replace(/\D/g, '')
+  if (!d) return ''
+  if (d.startsWith('00')) d = d.slice(2)
+  if (d.startsWith('229')) return d
+  if (d.startsWith('0')) d = d.slice(1)
+  return '229' + d
+}
 
 function Ligne({ icone: Icone, children }) {
   if (!children) return null
@@ -59,6 +69,33 @@ export default function ClientDetailModal({ client, onClose, peutEcrire = false 
             {labelCategorie(client.categorie)}
           </span>
         </div>
+
+        {/* Carnet : contact rapide */}
+        {(client.telephone || client.email) && (
+          <div className="flex flex-wrap gap-2">
+            {client.telephone && (
+              <a href={`tel:${client.telephone}`}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5"
+                style={{ background: COULEUR_COM }}>
+                <Phone size={15} />Appeler
+              </a>
+            )}
+            {client.telephone && (
+              <a href={`https://wa.me/${numeroWhatsApp(client.telephone)}`} target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5"
+                style={{ background: '#25D366' }}>
+                <MessageCircle size={15} />WhatsApp
+              </a>
+            )}
+            {client.email && (
+              <a href={`mailto:${client.email}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-bold transition hover:-translate-y-0.5"
+                style={{ borderColor: COULEUR_COM, color: COULEUR_COM }}>
+                <Mail size={15} />E-mail
+              </a>
+            )}
+          </div>
+        )}
 
         <div className="grid gap-2 rounded-2xl border border-white/70 bg-white/60 p-4 backdrop-blur-md sm:grid-cols-2">
           <Ligne icone={Phone}>{client.telephone}</Ligne>

@@ -165,7 +165,7 @@ export default function Clients() {
             <Users size={22} color="white" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-extrabold">Clients</h2>
+            <h2 className="text-lg font-extrabold">Clients et carnet d'adresses</h2>
             <p className="text-sm text-white/80">{(clients || []).length} client(s) : {nbNouveaux} nouveau(x) ce mois</p>
           </div>
           <ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Rechercher un client…" />

@@ -6,6 +6,9 @@ import { useEffect, useRef, useState } from 'react'
 import './voeux.css'
 
 const CLE_MASQUE = 'vx_voeux_2027_masque'
+// Clé du jour courant (AAAA-MM-JJ, heure locale) : fermer l'enveloppe la masque seulement pour
+// aujourd'hui ; le lendemain elle revient toute seule, et ainsi chaque jour jusqu'au 7 janvier.
+const jourCle = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
 const COULEURS = ['#E8C879', '#E4151E', '#F6DFA0', '#2EAA3F', '#ffffff', '#BC3C31']
 const DUREE_OUVERTURE = 1250 // ms d'animation de l'enveloppe avant la carte
 
@@ -44,7 +47,7 @@ export default function VoeuxNouvelAn({ nom, sexe }) {
   const actif = estPeriodeVoeux() || apercu
   const [visible, setVisible] = useState(() => {
     if (apercu) return true
-    try { return !localStorage.getItem(CLE_MASQUE) } catch { return true }
+    try { return localStorage.getItem(CLE_MASQUE) !== jourCle() } catch { return true }
   })
   const [ouvert, setOuvert] = useState(false)
   const [phase, setPhase] = useState('enveloppe') // 'enveloppe' (animation) puis 'carte'
@@ -153,7 +156,7 @@ export default function VoeuxNouvelAn({ nom, sexe }) {
   const masquer = (e) => {
     e.stopPropagation()
     setVisible(false)
-    if (!apercu) { try { localStorage.setItem(CLE_MASQUE, '1') } catch { /* stockage indisponible */ } }
+    if (!apercu) { try { localStorage.setItem(CLE_MASQUE, jourCle()) } catch { /* stockage indisponible */ } }
   }
   const prenom = salutationNom(nom, sexe)
   const logoSecours = (e) => { e.target.src = '/termitiere-logo.png' }

@@ -352,7 +352,7 @@ export const MODULE_NAV = {
   ],
   com: [
     { label: 'Tableau de bord', to: '/com', icon: LayoutDashboard, end: true },
-    { label: 'Clients', to: '/com/clients', icon: UserCircle },
+    { label: "Clients et carnet d'adresses", to: '/com/clients', icon: UserCircle },
     { label: 'Annonces', to: '/com/annonces', icon: Megaphone },
     { label: 'Demandes', to: '/com/demandes', icon: Inbox },
     { label: 'Statistiques web', to: '/com/analytics', icon: Globe },
