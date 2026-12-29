@@ -26,10 +26,11 @@ export const gaWhoami = () => appeler({ action: 'whoami' })
 
 // Message lisible pour chaque code d'erreur renvoyé par la fonction.
 export const messageErreurGa = (error) => ({
-  not_configured: "La connexion serveur n'est pas encore configurée (compte de service).",
+  not_configured: "Connexion au serveur de statistiques pas encore configurée (compte de service manquant côté Netlify).",
   session: 'Reconnectez-vous pour voir les statistiques.',
   injoignable: 'Statistiques indisponibles en développement local (fonction serveur non servie).',
-  acces_refuse: "Le compte de service n'a pas encore accès à cette propriété GA4.",
-  propriete_introuvable: 'Propriété GA4 introuvable : vérifiez son identifiant.',
-  echec: 'Lecture des statistiques impossible pour le moment.'
-}[error] || 'Statistiques indisponibles pour le moment.')
+  acces_refuse: "Le compte de service n'a pas encore accès à cette propriété GA4 : ajoutez son adresse comme Lecteur dans Google Analytics (voir Paramètres).",
+  propriete_introuvable: 'Propriété GA4 introuvable : vérifiez le Property ID dans Paramètres.',
+  echec: 'Lecture des statistiques impossible pour le moment (erreur Google Analytics).'
+  // Code inconnu : on affiche le texte exact renvoyé par le serveur plutôt qu'un message vague.
+}[error] || (typeof error === 'string' && error.trim()) || 'Statistiques indisponibles pour le moment.')

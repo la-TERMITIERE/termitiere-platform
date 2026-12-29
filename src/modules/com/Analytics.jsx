@@ -12,6 +12,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { peutVoirVoletsAdmin } from '../../core/roles'
 import { icone3D } from '../../utils/color'
 import { gaOverview, gaRealtime, messageErreurGa } from './gaClient'
+import VisiteursEnDirect from './VisiteursEnDirect'
 import { TuileKPI } from './Tuiles'
 import { COULEUR_COM, labelSecteur } from './data'
 
@@ -62,12 +63,21 @@ export default function Analytics() {
   async function charger() {
     if (!site) return
     setEtat({ chargement: true, data: null, erreur: '' })
-    const [ov, rt] = await Promise.all([gaOverview(site.propertyId, range), gaRealtime(site.propertyId)])
+    const ov = await gaOverview(site.propertyId, range)
     if (ov.ok) setEtat({ chargement: false, data: ov, erreur: '' })
     else setEtat({ chargement: false, data: null, erreur: messageErreurGa(ov.error) })
-    setTempsReel(rt.ok ? rt : null)
   }
   useEffect(() => { if (site) charger() }, [site?.propertyId, range]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Temps réel : rafraîchi tout seul toutes les 20 s (le globe et le compteur en direct restent vivants).
+  useEffect(() => {
+    if (!site) { setTempsReel(null); return }
+    let actif = true
+    const tic = async () => { const rt = await gaRealtime(site.propertyId); if (actif) setTempsReel(rt.ok ? rt : null) }
+    tic()
+    const id = setInterval(tic, 20000)
+    return () => { actif = false; clearInterval(id) }
+  }, [site?.propertyId])
 
   const d = etat.data
 
@@ -114,6 +124,12 @@ export default function Analytics() {
             </FormGroup>
             <Button variant="ghost" className="ml-auto" onClick={charger} loading={etat.chargement}><RefreshCw size={16} />Actualiser</Button>
           </div>
+
+          {tempsReel && (
+            <Card title="Visiteurs en direct" className="p-4">
+              <VisiteursEnDirect pays={tempsReel.pays || []} actifs={tempsReel.actifs || 0} />
+            </Card>
+          )}
 
           {etat.erreur && (
             <Card className="p-5 text-center">

@@ -150,6 +150,7 @@ export default function PortalHome() {
   const { data: seancesGym }    = useCollection(hasModule('gym')         ? 'gym_seances'             : null)
   const { data: abonnementsGym }= useCollection(hasModule('gym')         ? 'gym_abonnements'         : null)
   const { data: tachesTous }    = useCollection(hasModule('taches')      ? COL_TACHES.taches         : null)
+  const { data: clientsCom }    = useCollection(hasModule('com')         ? 'com_clients'             : null)
 
   const dernier = [...(inventaires||[])].sort((a, b) => (a.date < b.date ? 1 : -1))[0]
   const totalAnimaux = dernier ? Object.values(dernier.animaux || {}).reduce((s, a) => s + (a.fin || 0), 0) : 0
@@ -168,11 +169,14 @@ export default function PortalHome() {
   const mesTaches = (tachesTous || []).filter((x) => (estDestinataire(x, moiTaches) || estMembre(x, moiTaches)) && x.statut !== 'Terminé' && !estArchivee(x))
   const mesTachesEnRetard = mesTaches.filter((x) => enRetard(x)).length
 
-  const depensesEnAttente = depensesTous.filter((d) => d.statut === 'en_attente' || d.statut === 'approuvee').length
+  const depensesEffectuees = depensesTous.filter((d) => d.statut === 'decaissee').length
   const projetsEnCours = projetsVisibles(projets || [], user, role).filter((p) => p.statut === 'en_cours').length
 
+  const clientsComTotal = (clientsCom || []).length
+  const clientsComNouveaux = (clientsCom || []).filter((c) => (c.dateEnregistrement || 0) >= (Date.now() - 30 * 24 * 3600 * 1000)).length
+
   const kpi = {
-    depense: depensesEnAttente ? `${depensesEnAttente} dépense(s) en attente` : 'Aucune dépense en attente',
+    depense: depensesEffectuees ? `${depensesEffectuees} dépense(s) effectuée(s)` : 'Aucune dépense effectuée',
     projet: projetsEnCours ? `${projetsEnCours} projet(s) en cours` : 'Aucun projet en cours',
     agro: `${totalAnimaux} têtes`,
     logistique: autorisationsAttente ? `${autorisationsAttente} autorisation(s) en attente` : `${prestationsMois} prestation(s) ce mois`,
@@ -181,7 +185,8 @@ export default function PortalHome() {
     rh: (autorisationsATraiter.length + missionsAApprouver.length + avancesAApprouver.length + primesAApprouver.length) ? `${autorisationsATraiter.length + missionsAApprouver.length + avancesAApprouver.length + primesAApprouver.length} demande(s) RH à traiter` : (employesRh || []).length ? `${employesRh.length} employé(s)` : 'Aucun employé',
     garderie: enfantsActifs ? `${enfantsActifs} enfant(s) inscrit(s)` : 'Aucun enfant inscrit',
     gym: (seancesGymMois || abonnementsGymMois) ? `${seancesGymMois} séance(s) · ${abonnementsGymMois} abonnement(s) ce mois` : 'Aucune activité ce mois',
-    taches: mesTaches.length ? `${mesTaches.length} tâche(s) en cours${mesTachesEnRetard ? ` · ${mesTachesEnRetard} en retard` : ''}` : 'Aucune tâche en cours'
+    taches: mesTaches.length ? `${mesTaches.length} tâche(s) en cours${mesTachesEnRetard ? ` · ${mesTachesEnRetard} en retard` : ''}` : 'Aucune tâche en cours',
+    com: clientsComTotal ? `${clientsComTotal} client(s)${clientsComNouveaux ? ` · ${clientsComNouveaux} nouveau(x) ce mois` : ''}` : 'Aucun client enregistré'
   }
 
   const mots = (user?.nom || '').trim().split(/\s+/).filter(Boolean)

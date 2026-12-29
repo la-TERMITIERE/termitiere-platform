@@ -108,9 +108,16 @@ export async function handler(event) {
 
   try {
     if (action === 'realtime') {
-      const rep = await appelGa(propertyId, 'runRealtimeReport', { metrics: [{ name: 'activeUsers' }], dimensions: [{ name: 'unifiedScreenName' }], limit: 20 })
-      const total = (rep?.rows || []).reduce((s, r) => s + Number(r.metricValues?.[0]?.value || 0), 0)
-      return reponse(200, { ok: true, actifs: total, pages: lignesSimples(rep, 'page', 'actifs') })
+      // Deux rapports temps réel : par pays (pour le globe) et par page (liste des pages vues en direct).
+      const [repPays, repPages] = await Promise.all([
+        appelGa(propertyId, 'runRealtimeReport', { metrics: [{ name: 'activeUsers' }], dimensions: [{ name: 'countryId' }, { name: 'country' }], limit: 250 }),
+        appelGa(propertyId, 'runRealtimeReport', { metrics: [{ name: 'activeUsers' }], dimensions: [{ name: 'unifiedScreenName' }], limit: 20 })
+      ])
+      const pays = (repPays?.rows || [])
+        .map((r) => ({ code: String(r.dimensionValues?.[0]?.value || '').toUpperCase(), pays: r.dimensionValues?.[1]?.value || '', actifs: Number(r.metricValues?.[0]?.value || 0) }))
+        .filter((p) => p.actifs > 0)
+      const total = pays.reduce((s, p) => s + p.actifs, 0)
+      return reponse(200, { ok: true, actifs: total, pays, pages: lignesSimples(repPages, 'page', 'actifs') })
     }
 
     // Vue d'ensemble : plusieurs rapports en un seul appel.
