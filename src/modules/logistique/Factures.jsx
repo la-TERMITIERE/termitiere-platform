@@ -86,6 +86,24 @@ export default function Factures() {
     [allDemandes]
   )
 
+  // Facture restée en « brouillon » alors que son autorisation de sortie est déjà
+  // CERTIFIÉE : elle aurait dû passer en « Approuvée » à la certification mais la
+  // mise à jour ne s'est pas faite (désynchronisation). L'administration la réconcilie
+  // d'un clic : on reprend le certificateur et la date réels de l'autorisation.
+  const autorisationCertifiee = (f) => allDemandes.find((d) => d.factureId === f.id && (d.statut || '') === 'certifie')
+  async function approuverReconcilie(f) {
+    const d = autorisationCertifiee(f)
+    if (!d) return
+    const par = d.certifiePar || user.nom
+    const le = d.certifieLe || todayStr()
+    await updateItem('logistique_factures', f.id, { statut: 'approuvee', approuveePar: par, approuveeLe: le })
+    if (d.prestationId && prestations.some((p) => p.id === d.prestationId)) {
+      await updateItem('logistique_prestations', d.prestationId, { approuvee: true, approuveePar: par, approuveeLe: le })
+    }
+    await audit('logistique', 'FACTURE', `${f.num} : approbation réconciliée (autorisation ${d.num} déjà certifiée)`)
+    toast.success(`Facture ${f.num} approuvée ✓`)
+  }
+
   // L'agent garde la main : il facture une prestation dès qu'elle est en brouillon
   // (pas besoin d'approbation préalable). L'approbation viendra via l'autorisation de sortie.
   const aFacturer = prestations.filter((p) => p.statut === 'brouillon')
@@ -396,6 +414,9 @@ export default function Factures() {
             { key: 'actions', label: '', align: 'right', render: (r) => (
               <div className="flex justify-end gap-1">
                 <ActionIcone icone={Eye} tone="voir" title="Voir le détail" onClick={() => setDetail(r)} />
+                {r.statut === 'brouillon' && peutSupprimerFacture && autorisationCertifiee(r) && (
+                  <ActionIcone icone={ShieldCheck} tone="valider" title="Approuver : autorisation de sortie déjà certifiée" onClick={() => approuverReconcilie(r)} />
+                )}
                 {peutSupprimerFacture && !F_STATUTS[r.statut] && (
                   <ActionIcone icone={Trash2} tone="supprimer" title="Supprimer cette fiche incomplète" onClick={() => supprimerIncomplete(r)} />
                 )}
