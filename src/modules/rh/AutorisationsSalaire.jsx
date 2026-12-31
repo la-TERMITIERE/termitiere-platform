@@ -93,11 +93,31 @@ export default function AutorisationsSalaire() {
     const montant = Number(modal.montant)
     if (!emp || !(montant > 0) || !modal.mois) return toast.error("Choisissez l'employé, le mois et le montant")
     const bulletin = bulletins.find((b) => b.employeId === emp.id && b.mois === modal.mois)
-    // Correction d'une demande qui n'a encore reçu aucune validation : on met à jour la demande, sans la renvoyer ni avertir de nouveau.
+    // Correction d'une demande. Tant qu'aucune étape n'a validé, simple mise à jour.
+    // Si le circuit avait déjà commencé (validations ou statut non « en attente ») et
+    // qu'un champ qui engage l'argent change (montant, employé ou mois), on relance le
+    // circuit : validations remises à zéro, retour « en attente », et la 1re étape est
+    // avertie, pour que le bon montant soit réapprouvé plutôt que de garder une approbation faite sur une valeur fausse.
     if (modal.id) {
+      const original = demandes.find((x) => x.id === modal.id)
+      const circuitCommence = original && (Object.keys(original.validations || {}).length > 0 || (original.statut || 'en_attente') !== 'en_attente')
+      const champsEngageants = !original || original.montant !== montant || original.employeId !== emp.id || original.mois !== modal.mois
+      const relance = circuitCommence && champsEngageants
       try {
-        await updateItem(COL.autorisationsSalaire, modal.id, { employeId: emp.id, employeNom: emp.nom, mois: modal.mois, montant, bulletinId: bulletin?.id || '', message: (modal.message || '').trim() })
-        toast.success('Demande corrigée ✓'); setModal(null); setTente(false)
+        const maj = { employeId: emp.id, employeNom: emp.nom, mois: modal.mois, montant, bulletinId: bulletin?.id || '', message: (modal.message || '').trim() }
+        if (relance) { maj.validations = {}; maj.statut = 'en_attente'; maj.motifRefus = '' }
+        await updateItem(COL.autorisationsSalaire, modal.id, maj)
+        if (relance) {
+          await notify({
+            type: 'demande', title: '💰 Autorisation de salaire corrigée à retraiter',
+            body: `Salaire de ${emp.nom} pour ${moisLabel(modal.mois)} corrigé par ${user?.nom || "l'administration"} : à ${premiereEtape.verbe.toLowerCase()} de nouveau.`,
+            module: 'rh', forRoles: [premiereEtape.role], excludeUid: user?.uid, link: `/rh/autorisations-salaire?demande=${modal.id}`
+          }).catch(() => {})
+          toast.success('Demande corrigée : circuit relancé pour réapprobation ✓')
+        } else {
+          toast.success('Demande corrigée ✓')
+        }
+        setModal(null); setTente(false)
       } catch (err) { toast.error(err?.message || 'Correction impossible : réessayez') }
       return
     }
@@ -120,7 +140,10 @@ export default function AutorisationsSalaire() {
   const peutSupprimer = usePeutSupprimerRh()
   const supprimer = (d) => supprimerAvecRetour(() => removeItem(COL.autorisationsSalaire, d.id), 'Demande supprimée')
   // Une demande se corrige tant qu'aucune étape du circuit ne l'a validée.
-  const peutCorriger = (d) => (d.statut || 'en_attente') === 'en_attente' && !Object.keys(d.validations || {}).length
+  // L'administration et la RH (accès total) peuvent la corriger à tout moment, même
+  // après le début du circuit : utile pour un montant mal saisi. Si des validations
+  // existaient, le circuit est relancé (voir envoyer) pour que le bon montant soit réapprouvé.
+  const peutCorriger = (d) => peutSupprimer || ((d.statut || 'en_attente') === 'en_attente' && !Object.keys(d.validations || {}).length)
 
   const invalide = (ok) => tente && !ok
   const nomEmploye = modal?.employeId ? employes.find((e) => e.id === modal.employeId)?.nom : ''
