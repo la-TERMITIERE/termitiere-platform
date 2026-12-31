@@ -44,13 +44,12 @@ export const FULL_ACCESS_ROLES = ['super_admin', 'info', 'assistant_pau', 'pau',
 // depuis Utilisateurs, pas un accès automatique à tout.
 export const VIEW_ALL_ROLES = ['super_admin', 'info', 'assistant_pau', 'pau', 'ge', 'df', 'directeur', 'rh', 'admin']
 
-// Modules à visibilité RESTREINTE par rôle : même attribué à un utilisateur, un
-// module listé ici n'est accessible qu'aux rôles indiqués (contrôle appliqué dans
-// hasModule → couvre le portail, la barre latérale ET la garde de route).
-// MAXI COM est ouvert à l'administration (FULL_ACCESS_ROLES : voit tous les modules
-// automatiquement) et au secrétariat. Pour le secrétariat (rôles qui ne voient pas tout),
-// le module doit encore être attribué compte par compte dans Utilisateurs, comme d'habitude.
-export const MODULE_ROLES = { com: [...FULL_ACCESS_ROLES, 'secretaire', 'assistant_comptable', 'assistant_ge'] }
+// Modules à visibilité RESTREINTE par rôle : un module listé ici n'est accessible
+// qu'aux rôles indiqués, même attribué à un utilisateur (contrôle dans hasModule :
+// portail, barre latérale ET garde de route). Laissé vide pour l'instant : tous les
+// modules, MAXI COM compris, sont normaux (administration auto, les autres par
+// attribution compte par compte dans Utilisateurs, comme d'habitude).
+export const MODULE_ROLES = {}
 export const moduleRoleOk = (mod, role) => !MODULE_ROLES[mod] || MODULE_ROLES[mod].includes(role)
 // 1er niveau d'approbation d'une demande de sortie (le superviseur n'approuve pas).
 export const APPROVER_ROLES = ['super_admin', 'info', 'assistant_pau', 'pau', 'ge', 'df', 'directeur', 'rh', 'gerant', 'admin', 'controleur']

@@ -25,8 +25,7 @@
 
 .vx-env{position:relative; display:block; width:100%; margin-top:86px; cursor:pointer; font-family:inherit; overflow:hidden;
   color:var(--vx-creme); text-align:center; padding:34px 10px 11px; border-radius:11px;
-  background:linear-gradient(152deg, rgba(228,21,30,.62) 0%, rgba(188,60,49,.55) 45%, rgba(26,26,26,.66) 100%);
-  backdrop-filter:blur(13px) saturate(150%); -webkit-backdrop-filter:blur(13px) saturate(150%);
+  background:linear-gradient(152deg, var(--vx-rouge-vif) 0%, var(--vx-rouge) 45%, var(--vx-noir) 100%);
   box-shadow:0 18px 36px -12px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.4);
   border:1px solid rgba(246,223,160,.55); animation:vx-lueur 2.9s ease-in-out infinite}
 .vx-env:hover{filter:brightness(1.1)}
@@ -36,7 +35,7 @@
 }
 /* rabat de l'enveloppe (triangle décoratif en haut) */
 .vx-env-flap{position:absolute; top:0; left:0; width:0; height:0;
-  border-left:63px solid transparent; border-right:63px solid transparent; border-top:30px solid rgba(26,26,26,.5)}
+  border-left:63px solid transparent; border-right:63px solid transparent; border-top:30px solid var(--vx-noir)}
 .vx-env-flap::after{content:""; position:absolute; top:-30px; left:-63px; width:0; height:0;
   border-left:63px solid transparent; border-right:63px solid transparent; border-top:2px solid rgba(246,223,160,.7)}
 .vx-env-fili{position:absolute; left:50%; top:58%; width:82%; transform:translate(-50%,-50%); opacity:.22; mix-blend-mode:multiply; pointer-events:none; z-index:0}

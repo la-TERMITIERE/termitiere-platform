@@ -18,7 +18,7 @@ import { avatarGradient } from '../../utils/color'
 import { COL } from './store/rhStore'
 import DetailAutorisationSalaire, { ETAPES, MiniatureCircuit, ChapeletAutorisation, STATUTS_AUTORISATION as STATUTS, moisLabel, peutDeciderAutorisation } from './DetailAutorisationSalaire'
 import { PageHeader, Champ, ModalRh } from './rhui'
-import { BoutonBande } from '../../shared/ui/BandeauVolet'
+import { BoutonBande, OngletsBande, ChampBande, CLASSE_CHAMP_BANDE } from '../../shared/ui/BandeauVolet'
 
 const ETAPES_A_TRAITER_PAGE = ETAPES.filter((e) => e.role)
 const vide = () => ({ employeId: '', mois: todayStr().slice(0, 7), montant: '', message: '' })
@@ -35,6 +35,14 @@ export default function AutorisationsSalaire() {
   const [modal, setModal] = useState(null)
   const [detailId, setDetailId] = useState(null)
   const [tente, setTente] = useState(false)
+  // Tri par période pour consulter l'historique des autres mois (mois / jour / année / plage).
+  const [filtreType, setFiltreType] = useState('')
+  const [filtreMois, setFiltreMois] = useState('')
+  const [filtreJour, setFiltreJour] = useState('')
+  const [filtreAnnee, setFiltreAnnee] = useState('')
+  const [plageDebut, setPlageDebut] = useState('')
+  const [plageFin, setPlageFin] = useState('')
+  const [filtreStatut, setFiltreStatut] = useState('')
   // Clic sur une notification : le lien porte ?demande=<id> et ouvre directement le détail (où se lit le salaire).
   const [params, setParams] = useSearchParams()
   const demandeLien = params.get('demande')
@@ -47,8 +55,24 @@ export default function AutorisationsSalaire() {
   const actifs = useMemo(() => employes.filter((e) => (e.statut || 'actif') === 'actif'), [employes])
   const peutDecider = (d) => peutDeciderAutorisation(d, user, role)
 
-  const liste = useMemo(() => [...demandes].sort((a, b) => ((a.creeLe || '') < (b.creeLe || '') ? 1 : -1))
-    .filter((d) => correspond(recherche, d.employeNom, d.mois)), [demandes, recherche])
+  const moisCourant = todayStr().slice(0, 7)
+  const liste = useMemo(() => {
+    let base = [...demandes]
+    if (filtreType === 'mois' && filtreMois) base = base.filter((d) => d.mois === filtreMois)
+    else if (filtreType === 'annee' && filtreAnnee) base = base.filter((d) => (d.mois || '').startsWith(filtreAnnee))
+    else if (filtreType === 'jour' && filtreJour) base = base.filter((d) => (d.creeLe || '').slice(0, 10) === filtreJour)
+    else if (filtreType === 'plage' && (plageDebut || plageFin)) base = base.filter((d) => {
+      const j = (d.creeLe || '').slice(0, 10)
+      return (!plageDebut || j >= plageDebut) && (!plageFin || j <= plageFin)
+    })
+    // Vue par défaut (aucun filtre période ni statut) : seulement les demandes du mois en cours encore à traiter (en attente, pas encore autorisées/refusées).
+    else if (!filtreStatut) base = base.filter((d) => (d.mois || '') === moisCourant && (d.statut || 'en_attente') === 'en_attente')
+    // Filtre par statut (indépendant de la période).
+    if (filtreStatut === 'a_traiter') base = base.filter((d) => peutDecider(d))
+    else if (filtreStatut) base = base.filter((d) => (d.statut || 'en_attente') === filtreStatut)
+    return base.sort((a, b) => ((a.creeLe || '') < (b.creeLe || '') ? 1 : -1))
+      .filter((d) => correspond(recherche, d.employeNom, d.mois))
+  }, [demandes, recherche, filtreType, filtreMois, filtreJour, filtreAnnee, plageDebut, plageFin, moisCourant, filtreStatut, user, role])
   const compte = (s) => demandes.filter((d) => (d.statut || 'en_attente') === s).length
   const aTraiter = demandes.filter((d) => peutDecider(d)).length
 
@@ -105,6 +129,24 @@ export default function AutorisationsSalaire() {
     <div className="space-y-5">
       <PageHeader icon={ShieldCheck} sousModule="Temps & Paie" titre="Autorisation de salaire" sousTitre="Demande, validation DF, approbation GE, autorisation PAU : puis le bulletin passe à Payé."
         action={<>
+          <OngletsBande taille="sm" valeur={filtreStatut} onChange={setFiltreStatut}
+            options={[{ id: '', label: 'Tous' }, { id: 'a_traiter', label: 'À traiter' }, { id: 'en_attente', label: 'En cours' }, { id: 'autorise', label: 'Autorisées' }, { id: 'refuse', label: 'Refusées' }]} />
+          <ChampBande label="Période">
+            <select value={filtreType} onChange={(e) => setFiltreType(e.target.value)} className={CLASSE_CHAMP_BANDE}>
+              <option value="">En cours</option>
+              <option value="mois">Par mois</option>
+              <option value="jour">Par jour</option>
+              <option value="annee">Par année</option>
+              <option value="plage">Par plage</option>
+            </select>
+          </ChampBande>
+          {filtreType === 'mois' && <ChampBande label="Mois"><input type="month" value={filtreMois} onChange={(e) => setFiltreMois(e.target.value)} className={CLASSE_CHAMP_BANDE} /></ChampBande>}
+          {filtreType === 'jour' && <ChampBande label="Jour (demande)"><input type="date" value={filtreJour} onChange={(e) => setFiltreJour(e.target.value)} className={CLASSE_CHAMP_BANDE} /></ChampBande>}
+          {filtreType === 'annee' && <ChampBande label="Année"><input type="number" min="2020" max="2100" placeholder="2026" value={filtreAnnee} onChange={(e) => setFiltreAnnee(e.target.value)} className={`${CLASSE_CHAMP_BANDE} w-24`} /></ChampBande>}
+          {filtreType === 'plage' && <>
+            <ChampBande label="Du"><input type="date" value={plageDebut} onChange={(e) => setPlageDebut(e.target.value)} className={CLASSE_CHAMP_BANDE} /></ChampBande>
+            <ChampBande label="Au"><input type="date" value={plageFin} onChange={(e) => setPlageFin(e.target.value)} className={CLASSE_CHAMP_BANDE} /></ChampBande>
+          </>}
           <ChampRecherche variant="glass" value={recherche} onChange={setRecherche} placeholder="Rechercher un employé…" />
           <BoutonBande anime icone={Plus} onClick={() => { setTente(false); setModal(vide()) }}>Nouvelle demande</BoutonBande>
         </>} />
